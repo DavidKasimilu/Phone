@@ -219,6 +219,7 @@ fun FileManagerScreen(
     var dialog by remember { mutableStateOf<FmDialog?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var viewer by remember { mutableStateOf<FileViewerTarget?>(null) }
 
     LaunchedEffect(current, refreshKey, showHidden, sort, allowed) {
         entries = withContext(Dispatchers.IO) {
@@ -257,6 +258,11 @@ fun FileManagerScreen(
             !atTop -> current.parentFile?.let { current = it }
             else -> onClose()
         }
+    }
+
+    viewer?.let { v ->
+        FileViewerHost(target = v, onClose = { viewer = null })
+        return
     }
 
     Column(modifier = modifier.fillMaxSize().background(FmBg).testTag("file_manager")) {
@@ -407,8 +413,10 @@ fun FileManagerScreen(
                                             selection = if (selected) selection - file.absolutePath else selection + file.absolutePath
                                         } else if (file.isDirectory) {
                                             current = file
+                                        } else if (file.extension.equals("apk", true)) {
+                                            openFile(context, file) // the system installer
                                         } else {
-                                            openFile(context, file)
+                                            viewerTargetFor(context, file, entries)?.let { viewer = it }
                                         }
                                     },
                                     onLongClick = { selection = selection + file.absolutePath }
@@ -562,8 +570,14 @@ fun DownloadsScreen(
 ) {
     val context = LocalContext.current
     val items by DownloadTracker.items.collectAsState()
+    var viewer by remember { mutableStateOf<FileViewerTarget?>(null) }
     LaunchedEffect(Unit) { DownloadTracker.refresh(context) }
     BackHandler { onClose() }
+
+    viewer?.let { v ->
+        FileViewerHost(target = v, onClose = { viewer = null })
+        return
+    }
 
     Column(modifier = modifier.fillMaxSize().background(FmBg).testTag("downloads_screen")) {
         Row(
@@ -583,7 +597,10 @@ fun DownloadsScreen(
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(items, key = { it.id }) { item ->
-                    DownloadRow(item, context, onShowInFiles)
+                    DownloadRow(item, context, onShowInFiles) { file ->
+                        if (file.extension.equals("apk", true)) openFile(context, file)
+                        else viewerTargetFor(context, file, listOf(file))?.let { viewer = it }
+                    }
                 }
             }
         }
@@ -591,13 +608,18 @@ fun DownloadsScreen(
 }
 
 @Composable
-private fun DownloadRow(item: TransferItem, context: Context, onShowInFiles: (String) -> Unit) {
+private fun DownloadRow(
+    item: TransferItem,
+    context: Context,
+    onShowInFiles: (String) -> Unit,
+    onOpen: (File) -> Unit
+) {
     val file = item.localPath?.let { File(it) }
     val running = item.state == TransferState.RUNNING || item.state == TransferState.QUEUED || item.state == TransferState.PAUSED
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = item.state == TransferState.DONE && file != null) { file?.let { openFile(context, it) } }
+            .clickable(enabled = item.state == TransferState.DONE && file != null) { file?.let { onOpen(it) } }
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

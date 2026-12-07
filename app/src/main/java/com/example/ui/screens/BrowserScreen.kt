@@ -32,6 +32,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -110,6 +111,7 @@ import com.example.data.TransferState
 import com.example.data.models.BrowserHistoryItem
 import com.example.data.models.WebTab
 import com.example.ui.components.GlobalSwipeDownTracker
+import com.example.ui.components.InAppPicker
 
 /**
  * Global pool for Browser WebViews so every open tab keeps its page, scroll position and session
@@ -232,7 +234,6 @@ fun BrowserScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var customView by remember { mutableStateOf<View?>(null) }
     var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
-    var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     var pendingPermission by remember { mutableStateOf<PermissionRequest?>(null) }
     var scrollAccum by remember { mutableIntStateOf(0) }
 
@@ -265,16 +266,6 @@ fun BrowserScreen(
         pendingPermission = null
     }
 
-    val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val uris = try {
-            WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
-        } catch (_: Exception) {
-            null
-        }
-        fileCallback?.onReceiveValue(uris)
-        fileCallback = null
-    }
-
     fun setImmersive(on: Boolean) {
         val window = (context as? Activity)?.window ?: return
         val controller = WindowCompat.getInsetsController(window, window.decorView)
@@ -300,8 +291,6 @@ fun BrowserScreen(
     DisposableEffect(Unit) {
         onDispose {
             if (customView != null) leaveFullscreen()
-            fileCallback?.onReceiveValue(null)
-            fileCallback = null
             // Parked tabs must not keep playing audio in the background
             webView?.let { wv ->
                 try {
@@ -560,22 +549,12 @@ fun BrowserScreen(
                                         callback?.invoke(origin, false, false)
                                     }
 
+                                    // Uploads use the app's own picker, never the phone's
                                     override fun onShowFileChooser(
                                         webView: WebView?,
                                         filePathCallback: ValueCallback<Array<Uri>>?,
                                         fileChooserParams: FileChooserParams?
-                                    ): Boolean {
-                                        fileCallback?.onReceiveValue(null)
-                                        fileCallback = filePathCallback
-                                        return try {
-                                            fileLauncher.launch(fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).setType("*/*"))
-                                            true
-                                        } catch (_: Exception) {
-                                            fileCallback?.onReceiveValue(null)
-                                            fileCallback = null
-                                            false
-                                        }
-                                    }
+                                    ): Boolean = InAppPicker.fromChooser(fileChooserParams, filePathCallback)
 
                                     // window.open / target=_blank becomes a new tab
                                     override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?): Boolean {
@@ -980,7 +959,7 @@ private fun TabSwitcher(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF161616))
-            .clickable(enabled = false) {}
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
@@ -1046,7 +1025,7 @@ private fun HistoryPanel(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF161616))
-            .clickable(enabled = false) {}
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),

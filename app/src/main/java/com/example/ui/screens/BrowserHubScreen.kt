@@ -128,6 +128,7 @@ fun BrowserHubScreen(
             SocialKind.WHATSAPP -> WhatsAppScreen(
                 instance = activeSpaceInstance,
                 onMinimize = onMinimizeCloneWorkspace,
+                onClose = onCloseCloneWorkspace,
                 onUrlChanged = urlChanged,
                 onOpenInBrowser = openInBrowser,
                 modifier = modifier
@@ -135,6 +136,7 @@ fun BrowserHubScreen(
             SocialKind.INSTAGRAM -> InstagramScreen(
                 instance = activeSpaceInstance,
                 onMinimize = onMinimizeCloneWorkspace,
+                onClose = onCloseCloneWorkspace,
                 onUrlChanged = urlChanged,
                 onOpenInBrowser = openInBrowser,
                 modifier = modifier

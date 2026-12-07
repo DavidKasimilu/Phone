@@ -915,7 +915,7 @@ private fun EmptyDocsPlaceholder(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InAppReadOnlyDocumentViewer(
+internal fun InAppReadOnlyDocumentViewer(
     document: DocumentFileItem,
     onLoadContent: suspend (DocumentFileItem) -> LoadedDocumentContent,
     onBack: () -> Unit,

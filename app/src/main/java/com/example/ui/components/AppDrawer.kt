@@ -350,10 +350,28 @@ private object BrandImageLoader {
         return synchronized(this) {
             loader ?: ImageLoader.Builder(context.applicationContext)
                 .components { add(SvgDecoder.Factory()) }
-                .crossfade(true)
                 .build()
                 .also { loader = it }
         }
+    }
+}
+
+private fun brandIconRequest(context: Context, url: String): ImageRequest =
+    ImageRequest.Builder(context)
+        .data(url)
+        .memoryCacheKey(url)
+        .diskCacheKey(url)
+        .crossfade(false) // a fade on every open is what made the icons "flash"
+        .build()
+
+/**
+ * Warm the image cache for every brand logo in [instances], so the drawer opens with all icons
+ * already in memory. Call once when the list of clone apps changes.
+ */
+fun preloadBrandIcons(context: Context, instances: List<ClonedAppInstance>) {
+    val loader = BrandImageLoader.get(context)
+    instances.mapNotNull { detectBrand(it) }.distinct().forEach { brand ->
+        loader.enqueue(brandIconRequest(context, "https://cdn.simpleicons.org/${brand.slug}/${brand.glyphHex}"))
     }
 }
 
@@ -372,10 +390,14 @@ fun BrandAppIcon(instance: ClonedAppInstance, size: Dp) {
     val context = LocalContext.current
     val loader = remember { BrandImageLoader.get(context) }
     val url = remember(brand) { "https://cdn.simpleicons.org/${brand.slug}/${brand.glyphHex}" }
-    var loaded by remember(url) { mutableStateOf(false) }
+    var failed by remember(url) { mutableStateOf(false) }
 
     Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
-        if (loaded) {
+        if (failed) {
+            // Offline and never cached: the built-in icon, from the very first frame
+            fallback()
+        } else {
+            // The brand-coloured tile is always painted, so nothing changes shape when the logo arrives
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -385,16 +407,15 @@ fun BrandAppIcon(instance: ClonedAppInstance, size: Dp) {
                         else Brush.linearGradient(listOf(brand.colors[0], brand.colors[0]))
                     )
             )
+            SubcomposeAsyncImage(
+                model = remember(url) { brandIconRequest(context, url) },
+                imageLoader = loader,
+                contentDescription = resolveCloneCleanLabel(instance),
+                onError = { failed = true },
+                loading = {},
+                modifier = Modifier.matchParentSize().padding(size * 0.24f)
+            )
         }
-        SubcomposeAsyncImage(
-            model = ImageRequest.Builder(context).data(url).crossfade(true).build(),
-            imageLoader = loader,
-            contentDescription = resolveCloneCleanLabel(instance),
-            onSuccess = { loaded = true },
-            loading = { fallback() },
-            error = { fallback() },
-            modifier = if (loaded) Modifier.matchParentSize().padding(size * 0.24f) else Modifier.matchParentSize()
-        )
     }
 }
 

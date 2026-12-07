@@ -29,6 +29,21 @@ private object FastDateFormatter {
     fun formatDayShortDate(timestamp: Long): String = dayShortDateFormat.get()!!.format(Date(timestamp))
 }
 
+/** Whole calendar days between [ts] and [now]: 0 = today, 1 = yesterday, ... (future dates count as today). */
+fun calendarDaysAgo(ts: Long, now: Long = System.currentTimeMillis()): Int {
+    fun startOfDay(t: Long): Long {
+        val c = java.util.Calendar.getInstance()
+        c.timeInMillis = t
+        c.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        c.set(java.util.Calendar.MINUTE, 0)
+        c.set(java.util.Calendar.SECOND, 0)
+        c.set(java.util.Calendar.MILLISECOND, 0)
+        return c.timeInMillis
+    }
+    val days = Math.round((startOfDay(now) - startOfDay(ts)) / 86_400_000.0).toInt()
+    return if (days < 0) 0 else days
+}
+
 enum class CallType {
     INCOMING,
     OUTGOING,
@@ -54,6 +69,7 @@ enum class CallType {
         fun fromCallLogType(type: Int): CallType {
             return when (type) {
                 CallLog.Calls.INCOMING_TYPE -> INCOMING
+                CallLog.Calls.ANSWERED_EXTERNALLY_TYPE -> INCOMING // answered on another device
                 CallLog.Calls.OUTGOING_TYPE -> OUTGOING
                 CallLog.Calls.MISSED_TYPE -> MISSED
                 CallLog.Calls.VOICEMAIL_TYPE -> VOICEMAIL
@@ -81,8 +97,12 @@ data class CallLogEntry(
     val displayName: String
         get() = cachedName
             ?.takeIf { it.isNotBlank() && !com.example.telecom.PriorityContactManager.isSyntheticPriorityName(it) }
-            ?: number.takeIf { it.isNotBlank() }
-            ?: "Unknown Caller"
+            ?: number.takeIf { it.isNotBlank() && !isHiddenNumber }
+            ?: if (isHiddenNumber) "Private number" else "Unknown Caller"
+
+    /** The call log stores -1 / -2 / -3 when the caller hid their number or it was unavailable. */
+    val isHiddenNumber: Boolean
+        get() = number.trim().let { it == "-1" || it == "-2" || it == "-3" }
 
     val formattedDuration: String
         get() {
@@ -97,14 +117,22 @@ data class CallLogEntry(
 
     val formattedDayLabel: String
         get() {
-            val now = System.currentTimeMillis()
-            val diff = now - date
-            val oneDay = 24 * 60 * 60 * 1000L
-            return when {
-                diff < oneDay -> "Today"
-                diff < 2 * oneDay -> "Yesterday"
+            return when (calendarDaysAgo(date)) {
+                0 -> "Today"
+                1 -> "Yesterday"
                 else -> FastDateFormatter.formatDayShortDate(date)
             }
+        }
+
+    /** What to show on the right of a call row: the duration, or what happened if nobody talked. */
+    val outcomeLabel: String
+        get() = if (durationSeconds > 0) formattedDuration else when (type) {
+            CallType.MISSED -> "Missed"
+            CallType.REJECTED -> "Declined"
+            CallType.BLOCKED -> "Blocked"
+            CallType.VOICEMAIL -> "Voicemail"
+            CallType.OUTGOING -> "Not answered"
+            else -> "0s"
         }
 
     val typeLabel: String
@@ -120,13 +148,11 @@ data class CallLogEntry(
 
     val formattedDate: String
         get() {
-            val now = System.currentTimeMillis()
-            val diff = now - date
-            val oneDay = 24 * 60 * 60 * 1000L
+            val days = calendarDaysAgo(date)
             return when {
-                diff < oneDay -> FastDateFormatter.formatTime(date)
-                diff < 2 * oneDay -> "Yesterday, ${FastDateFormatter.formatTime(date)}"
-                diff < 7 * oneDay -> FastDateFormatter.formatDayTime(date)
+                days == 0 -> FastDateFormatter.formatTime(date)
+                days == 1 -> "Yesterday, ${FastDateFormatter.formatTime(date)}"
+                days < 7 -> FastDateFormatter.formatDayTime(date)
                 else -> FastDateFormatter.formatFullDate(date)
             }
         }
@@ -248,12 +274,9 @@ data class SmsThread(
 
     val formattedDate: String
         get() {
-            val now = System.currentTimeMillis()
-            val diff = now - date
-            val oneDay = 24 * 60 * 60 * 1000L
-            return when {
-                diff < oneDay -> FastDateFormatter.formatTime(date)
-                diff < 2 * oneDay -> "Yesterday"
+            return when (calendarDaysAgo(date)) {
+                0 -> FastDateFormatter.formatTime(date)
+                1 -> "Yesterday"
                 else -> FastDateFormatter.formatShortDate(date)
             }
         }

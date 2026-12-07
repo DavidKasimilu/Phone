@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.FloatingMenuButton
+import com.example.ui.components.FloatingMenuItem
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -1870,173 +1872,6 @@ fun CloneWorkspaceScreen(
             .background(if (isWebVideoFullscreen || customVideoView != null) Color.Black else MaterialTheme.colorScheme.surface)
             .testTag("clone_workspace_${instance.instanceId}")
     ) {
-        // Workspace Top Bar - Sleek, Compact & Space-Efficient (Hidden during fullscreen video playback)
-        if (!isWebVideoFullscreen && customVideoView == null) {
-            CloneWorkspaceTopBar(
-                instance = instance,
-                badgeColor = badgeColor,
-                currentTitle = currentTitle,
-                currentUrl = currentUrl,
-                isWhatsapp = isWhatsapp,
-                isWhatsAppPhoneUi = isWhatsAppPhoneUi,
-                isWhatsAppChatOpen = isWhatsAppChatOpen,
-                isYoutube = isYoutube,
-                isYoutubeShortsPage = isYoutubeShortsPage,
-                showYoutubeOfflineLibrary = showYoutubeOfflineLibrary,
-                offlineVideosCount = youtubeOfflineVideos.size,
-                isDownloadingAny = youtubeActiveDownloads.isNotEmpty(),
-                isCallActive = isCallActive,
-                isVideoCallActive = isVideoCallActive,
-                isSpeakerphoneOn = isSpeakerphoneOn,
-                hasMicPermission = hasMicPermission,
-                hasCameraPermission = hasCameraPermission,
-                onBackClick = {
-                    if (isWhatsapp && isWhatsAppPhoneUi && isWhatsAppChatOpen && webViewInstance != null) {
-                        webViewInstance?.evaluateJavascript(
-                            "if (window.__xenoHandleAndroidBack) window.__xenoHandleAndroidBack();",
-                            null
-                        )
-                    } else {
-                        keepAliveInMinimizedPool = false
-                        CloneWebViewPool.destroy(instance.instanceId)
-                        onCloseWorkspace()
-                    }
-                },
-                onChatsClick = {
-                    webViewInstance?.evaluateJavascript(
-                        "if (window.__xenoCloseMobileChat) window.__xenoCloseMobileChat();",
-                        null
-                    )
-                },
-                onYoutubeDownloadClick = {
-                    val wv = webViewInstance
-                    if (wv != null && !showYoutubeOfflineLibrary) {
-                        wv.evaluateJavascript(
-                            "(function(){ return (window.__xenoTriggerYtDownload && window.__xenoTriggerYtDownload()) ? 'started' : ''; })()"
-                        ) { result ->
-                            val cleaned = result?.trim('"') ?: ""
-                            if (cleaned != "started") {
-                                // Fallback: parse video ID from current URL if on /watch (never on /shorts)
-                                val urlStr = wv.url ?: currentUrl
-                                val fallbackId = if (urlStr.contains("v=") && !urlStr.contains("/shorts", ignoreCase = true)) {
-                                    urlStr.substringAfter("v=").substringBefore("&")
-                                } else {
-                                    ""
-                                }
-                                if (fallbackId.isNotBlank()) {
-                                    YouTubeOfflineRepository.startVideoDownload(
-                                        context = context,
-                                        mainHandler = mainHandler,
-                                        videoId = fallbackId,
-                                        rawTitle = currentTitle.removeSuffix("- YouTube").trim(),
-                                        rawChannel = "YouTube",
-                                        durationSecondsStr = "0",
-                                        directStreamUrl = "",
-                                        userAgent = wv.settings.userAgentString ?: MOBILE_USER_AGENT
-                                    )
-                                } else {
-                                    Toast.makeText(
-                                        context,
-                                        "Open any YouTube video first to download it with sound for offline viewing",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            }
-                        }
-                    } else {
-                        Toast.makeText(
-                            context,
-                            "Switch to Live YouTube and open a video to download",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                },
-                onToggleYoutubeOfflineLibrary = {
-                    val nextShow = !showYoutubeOfflineLibrary
-                    showYoutubeOfflineLibrary = nextShow
-                    if (nextShow) {
-                        webViewInstance?.evaluateJavascript(
-                            "try { document.querySelectorAll('video').forEach(function(v){ v.pause(); }); } catch(e){}",
-                            null
-                        )
-                        val saved = YouTubeOfflineRepository.loadSavedVideos(context)
-                        if (selectedOfflineYtVideo == null) {
-                            selectedOfflineYtVideo = saved.firstOrNull()
-                        }
-                    }
-                },
-                onToggleCallSpeakerphone = {
-                    isSpeakerphoneOn = !isSpeakerphoneOn
-                    setWhatsAppCallAudioMode(context, active = true, speakerphoneOn = isSpeakerphoneOn)
-                    Toast.makeText(
-                        context,
-                        if (isSpeakerphoneOn) "Speakerphone On" else "Earpiece / Headset Mode",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                },
-                onSwitchCamera = {
-                    isFrontCamera = !isFrontCamera
-                    val targetFacing = if (isFrontCamera) "user" else "environment"
-                    webViewInstance?.evaluateJavascript(
-                        "if (window.__xenoFlipCallCamera) window.__xenoFlipCallCamera('$targetFacing');",
-                        null
-                    )
-                    Toast.makeText(
-                        context,
-                        if (isFrontCamera) "Switched to Front Camera" else "Switched to Back Camera",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                },
-                onCallPermissionsClick = {
-                    hasMicPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                    hasCameraPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                    if (!hasMicPermission || !hasCameraPermission) {
-                        callPermissionsLauncher.launch(buildRequiredCallPermissions(true, true))
-                    } else {
-                        setWhatsAppCallAudioMode(context, active = true, speakerphoneOn = isSpeakerphoneOn)
-                        Toast.makeText(
-                            context,
-                            "Voice & Video Calls Ready (Mic & Camera Enabled)",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                },
-                onToggleDesktopMode = {
-                    if (isWhatsapp) {
-                        isWhatsAppPhoneUi = !isWhatsAppPhoneUi
-                        Toast.makeText(
-                            context,
-                            if (isWhatsAppPhoneUi) "WhatsApp Phone Screen UI Active" else "WhatsApp Split Desktop UI Active",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    } else {
-                        onToggleDesktopMode()
-                        webViewInstance?.let { wv ->
-                            wv.settings.userAgentString = if (!instance.isDesktopMode) DESKTOP_USER_AGENT else MOBILE_USER_AGENT
-                            wv.reload()
-                        }
-                    }
-                },
-                onReloadClick = {
-                    hasRenderCrash = false
-                    if (isWhatsapp) {
-                        webViewInstance?.loadUrl("https://web.whatsapp.com/", WHATSAPP_WEB_HEADERS)
-                    } else {
-                        webViewInstance?.reload()
-                    }
-                },
-                onHomeClick = {
-                    keepAliveInMinimizedPool = true
-                    onMinimizeWorkspace()
-                },
-                onCloseClick = {
-                    keepAliveInMinimizedPool = false
-                    CloneWebViewPool.destroy(instance.instanceId)
-                    onCloseWorkspace()
-                }
-            )
-        }
-
         // Loading Progress Indicator
         if (!isInstagram && isLoading && loadProgress < 100 && !isWebVideoFullscreen && customVideoView == null) {
             LinearProgressIndicator(
@@ -2607,26 +2442,13 @@ fun CloneWorkspaceScreen(
                                         return true
                                     }
 
+                                    // Uploads use the app's own picker, never the phone's
                                     override fun onShowFileChooser(
                                         webView: WebView?,
                                         filePathCallback: ValueCallback<Array<Uri>>?,
                                         fileChooserParams: FileChooserParams?
-                                    ): Boolean {
-                                        fileChooserCallback?.onReceiveValue(null)
-                                        fileChooserCallback = filePathCallback
-                                        val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-                                            type = "*/*"
-                                            addCategory(Intent.CATEGORY_OPENABLE)
-                                        }
-                                        return try {
-                                            fileChooserLauncher.launch(intent)
-                                            true
-                                        } catch (_: Exception) {
-                                            fileChooserCallback?.onReceiveValue(null)
-                                            fileChooserCallback = null
-                                            false
-                                        }
-                                    }
+                                    ): Boolean = com.example.ui.components.InAppPicker.fromChooser(fileChooserParams, filePathCallback)
+
 
                                     override fun onCreateWindow(
                                         view: WebView?,
@@ -2802,6 +2624,83 @@ fun CloneWorkspaceScreen(
             // Native HTML5 Fullscreen Video CustomView Overlay (keeps WebView mounted underneath)
             customVideoView?.let { activeCustomView ->
                 CloneFullscreenVideoOverlay(activeCustomView = activeCustomView)
+            }
+
+            // The page gets the whole screen: no toolbar, just a small floating three-dot menu
+            if (!isWebVideoFullscreen && customVideoView == null) {
+                val menuItems = buildList {
+                    if (isYoutube) {
+                        add(
+                            FloatingMenuItem("Download this video", Icons.Filled.Download) {
+                                val wv = webViewInstance
+                                if (wv != null && !showYoutubeOfflineLibrary) {
+                                    wv.evaluateJavascript(
+                                        "(function(){ return (window.__xenoTriggerYtDownload && window.__xenoTriggerYtDownload()) ? 'started' : ''; })()"
+                                    ) { result ->
+                                        val cleaned = result?.trim('"') ?: ""
+                                        if (cleaned != "started") {
+                                            val urlStr = wv.url ?: currentUrl
+                                            val fallbackId = if (urlStr.contains("v=") && !urlStr.contains("/shorts", ignoreCase = true)) {
+                                                urlStr.substringAfter("v=").substringBefore("&")
+                                            } else {
+                                                ""
+                                            }
+                                            if (fallbackId.isNotBlank()) {
+                                                YouTubeOfflineRepository.startVideoDownload(
+                                                    context = context,
+                                                    mainHandler = mainHandler,
+                                                    videoId = fallbackId,
+                                                    rawTitle = currentTitle.removeSuffix("- YouTube").trim(),
+                                                    rawChannel = "YouTube",
+                                                    durationSecondsStr = "0",
+                                                    directStreamUrl = "",
+                                                    userAgent = wv.settings.userAgentString ?: MOBILE_USER_AGENT
+                                                )
+                                            } else {
+                                                Toast.makeText(context, "Open a YouTube video first", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Toast.makeText(context, "Open a YouTube video first", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
+                        add(
+                            FloatingMenuItem(
+                                if (showYoutubeOfflineLibrary) "Back to YouTube" else "Downloads",
+                                Icons.Filled.Download
+                            ) {
+                                val nextShow = !showYoutubeOfflineLibrary
+                                showYoutubeOfflineLibrary = nextShow
+                                if (nextShow) {
+                                    webViewInstance?.evaluateJavascript(
+                                        "try { document.querySelectorAll('video').forEach(function(v){ v.pause(); }); } catch(e){}",
+                                        null
+                                    )
+                                    val saved = YouTubeOfflineRepository.loadSavedVideos(context)
+                                    if (selectedOfflineYtVideo == null) {
+                                        selectedOfflineYtVideo = saved.firstOrNull()
+                                    }
+                                }
+                            }
+                        )
+                    }
+                    add(
+                        FloatingMenuItem("Refresh", Icons.Filled.Refresh) {
+                            hasRenderCrash = false
+                            webViewInstance?.reload()
+                        }
+                    )
+                    add(
+                        FloatingMenuItem("Close", Icons.Filled.Close) {
+                            keepAliveInMinimizedPool = false
+                            CloneWebViewPool.destroy(instance.instanceId)
+                            onCloseWorkspace()
+                        }
+                    )
+                }
+                FloatingMenuButton(items = menuItems)
             }
         }
     }

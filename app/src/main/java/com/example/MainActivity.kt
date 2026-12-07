@@ -84,6 +84,8 @@ import com.example.ui.components.BrandAppIcon
 import com.example.ui.components.DrawerEntry
 import com.example.ui.components.DrawerSection
 import com.example.ui.components.GlyphAppIcon
+import com.example.ui.components.InAppPickerOverlay
+import com.example.ui.components.preloadBrandIcons
 import com.example.ui.screens.resolveCloneCleanLabel
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
@@ -1058,6 +1060,11 @@ fun XenoApp(
             )
         }
 
+        val drawerContext = androidx.compose.ui.platform.LocalContext.current
+        androidx.compose.runtime.LaunchedEffect(uiState.spaceClones) {
+            preloadBrandIcons(drawerContext, uiState.spaceClones)
+        }
+
         if (fabVisible) {
             AppDrawerFab(
                 onClick = {
@@ -1073,6 +1080,9 @@ fun XenoApp(
             onDismiss = { showAppDrawer = false },
             modifier = Modifier.zIndex(24f)
         )
+
+        // Built-in file / photo picker for every upload button in the app's web views
+        InAppPickerOverlay(modifier = Modifier.zIndex(60f))
 
         // App Alerts Drawer Overlay (full screen overlay)
         AppAlertsDrawerOverlay(

@@ -238,14 +238,10 @@ fun CallsScreen(
         val today = mutableListOf<CallLogGroup>()
         val yesterday = mutableListOf<CallLogGroup>()
         val older = mutableListOf<CallLogGroup>()
-        val now = System.currentTimeMillis()
-        val oneDayMs = 24 * 60 * 60 * 1000L
-
         for (group in bundledGroups) {
-            val diff: Long = now - group.latestEntry.date
-            when {
-                diff < oneDayMs -> today.add(group)
-                diff < 2 * oneDayMs -> yesterday.add(group)
+            when (com.example.data.models.calendarDaysAgo(group.latestEntry.date)) {
+                0 -> today.add(group)
+                1 -> yesterday.add(group)
                 else -> older.add(group)
             }
         }
@@ -874,15 +870,16 @@ private fun RecentsCallCard(
                         val simName = remember(entry.simSlot, entry.simName, simCarrierMap, defaultCarrierName) {
                             entry.simName?.takeIf { it.isNotBlank() }
                                 ?: simCarrierMap[entry.simSlot]
-                                ?: defaultCarrierName
-                                ?: "SIM ${entry.simSlot + 1}"
+                                ?: if (simCarrierMap.size <= 1) defaultCarrierName else null
                         }
-                        Text(
-                            text = simName,
-                            fontSize = 14.sp,
-                            color = Color(0xFFFF8BCB),
-                            fontWeight = FontWeight.Normal
-                        )
+                        if (simName != null) {
+                            Text(
+                                text = simName,
+                                fontSize = 14.sp,
+                                color = Color(0xFFFF8BCB),
+                                fontWeight = FontWeight.Normal
+                            )
+                        }
                     }
                 }
 
@@ -1075,8 +1072,7 @@ fun ContactHistoryView(
         val oneDayMs = 24 * 60 * 60 * 1000L
 
         for (log in contactLogs) {
-            val diff: Long = now - log.date
-            if (diff < oneDayMs) {
+            if (com.example.data.models.calendarDaysAgo(log.date) == 0) {
                 today.add(log)
             } else {
                 older.add(log)
@@ -1265,21 +1261,22 @@ fun ContactHistoryView(
                                             val simName = remember(log.simSlot, log.simName, availableSims) {
                                                 log.simName?.takeIf { it.isNotBlank() }
                                                     ?: availableSims.find { it.subscriptionId == log.simSlot }?.carrierName
-                                                    ?: availableSims.firstOrNull()?.carrierName
-                                                    ?: "SIM ${log.simSlot + 1}"
+                                                    ?: if (availableSims.size <= 1) availableSims.firstOrNull()?.carrierName else null
                                             }
-                                            Text(
-                                                text = simName,
-                                                fontSize = 16.sp,
-                                                color = Color(0xFFFF8BCB),
-                                                fontWeight = FontWeight.Normal
-                                            )
+                                            if (simName != null) {
+                                                Text(
+                                                    text = simName,
+                                                    fontSize = 16.sp,
+                                                    color = Color(0xFFFF8BCB),
+                                                    fontWeight = FontWeight.Normal
+                                                )
+                                            }
                                         }
                                     }
                                 }
 
                                 Text(
-                                    text = if (log.durationSeconds > 0) log.formattedDuration else "Missed",
+                                    text = log.outcomeLabel,
                                     fontSize = 16.sp,
                                     color = Color(0xFFC6C6C6)
                                 )

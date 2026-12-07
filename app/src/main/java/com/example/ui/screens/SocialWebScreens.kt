@@ -65,7 +65,13 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.example.data.DownloadTracker
 import com.example.data.models.ClonedAppInstance
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
+import com.example.ui.components.FloatingMenuButton
+import com.example.ui.components.FloatingMenuItem
 import com.example.ui.components.GlobalSwipeDownTracker
+import com.example.ui.components.InAppPicker
 
 /*
  * WhatsApp Web and Instagram, rebuilt from scratch as two thin, phone-first WebView screens.
@@ -294,19 +300,21 @@ private class SocialCallBridge(private val callback: (Boolean) -> Unit) {
 fun WhatsAppScreen(
     instance: ClonedAppInstance,
     onMinimize: () -> Unit,
+    onClose: () -> Unit,
     onUrlChanged: (String) -> Unit,
     onOpenInBrowser: ((String) -> Unit)?,
     modifier: Modifier = Modifier
-) = SocialWebHost(SocialKind.WHATSAPP, instance, onMinimize, onUrlChanged, onOpenInBrowser, modifier)
+) = SocialWebHost(SocialKind.WHATSAPP, instance, onMinimize, onClose, onUrlChanged, onOpenInBrowser, modifier)
 
 @Composable
 fun InstagramScreen(
     instance: ClonedAppInstance,
     onMinimize: () -> Unit,
+    onClose: () -> Unit,
     onUrlChanged: (String) -> Unit,
     onOpenInBrowser: ((String) -> Unit)?,
     modifier: Modifier = Modifier
-) = SocialWebHost(SocialKind.INSTAGRAM, instance, onMinimize, onUrlChanged, onOpenInBrowser, modifier)
+) = SocialWebHost(SocialKind.INSTAGRAM, instance, onMinimize, onClose, onUrlChanged, onOpenInBrowser, modifier)
 
 // ---------------------------------------------------------------------------------------------
 // Shared host
@@ -336,6 +344,7 @@ private fun SocialWebHost(
     kind: SocialKind,
     instance: ClonedAppInstance,
     onMinimize: () -> Unit,
+    onClose: () -> Unit,
     onUrlChanged: (String) -> Unit,
     onOpenInBrowser: ((String) -> Unit)?,
     modifier: Modifier
@@ -352,8 +361,6 @@ private fun SocialWebHost(
     var lastHandledBackAt by remember(instance.instanceId) { mutableLongStateOf(0L) }
     var audioFocus by remember { mutableStateOf<AudioFocusRequest?>(null) }
     var callActive by remember(instance.instanceId) { mutableStateOf(false) }
-    var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
-    var fileParams by remember { mutableStateOf<WebChromeClient.FileChooserParams?>(null) }
     var pendingPermission by remember { mutableStateOf<PermissionRequest?>(null) }
 
     fun osGranted(permission: String): Boolean =
@@ -400,17 +407,6 @@ private fun SocialWebHost(
         pendingPermission = null
     }
 
-    val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val uris = try {
-            WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
-        } catch (_: Exception) {
-            null
-        }
-        fileCallback?.onReceiveValue(uris)
-        fileCallback = null
-        fileParams = null
-    }
-
     fun openExternal(url: String) {
         if (onOpenInBrowser != null) onOpenInBrowser(url)
         else try {
@@ -439,8 +435,6 @@ private fun SocialWebHost(
                 } catch (_: Exception) {
                 }
             }
-            fileCallback?.onReceiveValue(null)
-            fileCallback = null
             webView = null
         }
     }
@@ -651,23 +645,12 @@ private fun SocialWebHost(
                                     callback?.invoke(origin, false, false)
                                 }
 
+                                // Uploads use the app's own picker, never the phone's
                                 override fun onShowFileChooser(
                                     webView: WebView?,
                                     filePathCallback: ValueCallback<Array<Uri>>?,
                                     fileChooserParams: FileChooserParams?
-                                ): Boolean {
-                                    fileCallback?.onReceiveValue(null)
-                                    fileCallback = filePathCallback
-                                    fileParams = fileChooserParams
-                                    return try {
-                                        fileLauncher.launch(fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).setType("*/*"))
-                                        true
-                                    } catch (_: Exception) {
-                                        fileCallback?.onReceiveValue(null)
-                                        fileCallback = null
-                                        false
-                                    }
-                                }
+                                ): Boolean = InAppPicker.fromChooser(fileChooserParams, filePathCallback)
 
                                 // Links that open a new window: in-app hosts load in place, everything else goes to the browser
                                 override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?): Boolean {
@@ -756,5 +739,28 @@ private fun SocialWebHost(
                 }) { Text("Try again") }
             }
         }
+
+        FloatingMenuButton(
+            items = listOf(
+                FloatingMenuItem("Refresh", Icons.Filled.Refresh) {
+                    loadError = null
+                    val wv = webView
+                    if (wv == null) {
+                        progress = 0
+                        CloneWebViewPool.destroy(instance.instanceId)
+                        reloadKey += 1
+                    } else if (isWhatsApp) {
+                        wv.loadUrl(WA_HOME, whatsAppHeaders(context))
+                    } else {
+                        wv.reload()
+                    }
+                },
+                FloatingMenuItem("Close", Icons.Filled.Close) {
+                    webView = null
+                    CloneWebViewPool.destroy(instance.instanceId)
+                    onClose()
+                }
+            )
+        )
     }
 }

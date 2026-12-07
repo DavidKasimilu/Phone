@@ -214,11 +214,11 @@ class CallLogRepository(private val context: Context) {
                         }
                     }
 
+                    // Only name a SIM when we really know which one made/received the call.
+                    // With a single SIM it can only be that one; with several, guessing shows the wrong carrier.
                     if (matchedSimName.isNullOrBlank()) {
-                        matchedSimName = availableSims.getOrNull(matchedSimSlot)?.carrierName
-                            ?: availableSims.find { it.subscriptionId == matchedSimSlot }?.carrierName
-                            ?: detectedCarrierFallback
-                            ?: "SIM ${matchedSimSlot + 1}"
+                        matchedSimName = availableSims.find { it.subscriptionId == matchedSimSlot }?.carrierName
+                            ?: if (availableSims.size <= 1) detectedCarrierFallback else null
                     }
 
                     entries.add(

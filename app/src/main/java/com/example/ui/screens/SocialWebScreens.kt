@@ -61,12 +61,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.webkit.UserAgentMetadata
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.example.data.DownloadTracker
 import com.example.data.models.ClonedAppInstance
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import com.example.ui.components.FloatingMenuButton
 import com.example.ui.components.FloatingMenuItem
@@ -166,25 +169,12 @@ private val WHATSAPP_SCRIPT = """
     (document.head || document.documentElement).appendChild(st);
   } catch (e) {}
 
-  // Tell the app when a real call is connected so it can route audio (earpiece / speaker, mic)
+  // Look like desktop Chrome all the way down, so WhatsApp's browser check lets calling through
   try {
-    var P = window.RTCPeerConnection;
-    if (P && window.XenoCall) {
-      var live = new Set();
-      var report = function () { try { XenoCall.onActive(live.size > 0); } catch (e) {} };
-      var W = function (a, b) {
-        var pc = new P(a, b);
-        pc.addEventListener('connectionstatechange', function () {
-          var s = pc.connectionState;
-          if (s === 'connected') { live.add(pc); report(); }
-          else if (s === 'closed' || s === 'failed') { live['delete'](pc); report(); }
-        });
-        return pc;
-      };
-      W.prototype = P.prototype;
-      W.generateCertificate = P.generateCertificate;
-      window.RTCPeerConnection = W;
-    }
+    Object.defineProperty(navigator, 'platform', { get: function () { return 'Win32'; }, configurable: true });
+  } catch (e) {}
+  try {
+    if (!window.chrome) window.chrome = { runtime: {} };
   } catch (e) {}
 
   // Android Back: step out of panels / the open chat before leaving the app
@@ -280,17 +270,76 @@ private val INSTAGRAM_SCRIPT = """
 """.trimIndent()
 
 // ---------------------------------------------------------------------------------------------
-// JS -> native: call state (WhatsApp)
+// WhatsApp call window. Calls open in a separate popup window, so that popup lives here, outside the
+// composition: a call keeps running when you switch to another app in the drawer.
 // ---------------------------------------------------------------------------------------------
 
-private class SocialCallBridge(private val callback: (Boolean) -> Unit) {
-    private val main = Handler(Looper.getMainLooper())
+private object WaCallHolder {
+    var popup by mutableStateOf<WebView?>(null)
+    var shown by mutableStateOf(false)
+    var audioActive = false
+    var focus: AudioFocusRequest? = null
+}
 
-    @JavascriptInterface
-    fun onActive(active: Boolean) {
-        main.post { callback.invoke(active) }
+/**
+ * Makes the WebView present itself as desktop Chrome on Windows in the places a page can look:
+ * User-Agent client hints (navigator.userAgentData) and the X-Requested-With header that marks WebViews.
+ */
+private fun applyDesktopIdentity(settings: WebSettings, context: Context) {
+    try {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+            val major = chromeMajor(context)
+            val full = "$major.0.0.0"
+            val brands = listOf(
+                UserAgentMetadata.BrandVersion.Builder().setBrand("Chromium").setMajorVersion(major).setFullVersion(full).build(),
+                UserAgentMetadata.BrandVersion.Builder().setBrand("Google Chrome").setMajorVersion(major).setFullVersion(full).build(),
+                UserAgentMetadata.BrandVersion.Builder().setBrand("Not_A Brand").setMajorVersion("24").setFullVersion("24.0.0.0").build()
+            )
+            val meta = UserAgentMetadata.Builder()
+                .setBrandVersionList(brands)
+                .setFullVersion(full)
+                .setPlatform("Windows")
+                .setPlatformVersion("10.0.0")
+                .setArchitecture("x86")
+                .setBitness(64)
+                .setModel("")
+                .setMobile(false)
+                .build()
+            WebSettingsCompat.setUserAgentMetadata(settings, meta)
+        }
+    } catch (_: Throwable) {
+    }
+    try {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
+        }
+    } catch (_: Throwable) {
     }
 }
+
+private val WHATSAPP_DIAGNOSTICS_JS = """
+(function () {
+  var r = [];
+  var t = function (k, v) { r.push(k + ': ' + v); };
+  try { t('secure context', window.isSecureContext); } catch (e) {}
+  try { t('RTCPeerConnection', typeof RTCPeerConnection); } catch (e) {}
+  try { t('getUserMedia', !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)); } catch (e) {}
+  try { t('RTCRtpScriptTransform', typeof RTCRtpScriptTransform); } catch (e) {}
+  try { t('createEncodedStreams', typeof RTCRtpSender !== 'undefined' && !!RTCRtpSender.prototype.createEncodedStreams); } catch (e) {}
+  try { t('WebCodecs', typeof VideoEncoder + ' / ' + typeof AudioEncoder); } catch (e) {}
+  try { t('AudioWorklet', typeof AudioWorkletNode); } catch (e) {}
+  try { t('SharedArrayBuffer', typeof SharedArrayBuffer); } catch (e) {}
+  try { t('window.chrome', typeof window.chrome); } catch (e) {}
+  try { t('platform', navigator.platform); } catch (e) {}
+  try { t('touch points', navigator.maxTouchPoints); } catch (e) {}
+  try {
+    var u = navigator.userAgentData;
+    t('client hints', u ? (u.platform + ', mobile=' + u.mobile + ', ' + u.brands.map(function (b) { return b.brand + ' ' + b.version; }).join('; ')) : 'none');
+  } catch (e) {}
+  try { t('user agent', navigator.userAgent); } catch (e) {}
+  return r.join('\n');
+})();
+""".trimIndent()
 
 // ---------------------------------------------------------------------------------------------
 // Public screens
@@ -352,6 +401,13 @@ private fun SocialWebHost(
     val context = LocalContext.current
     val isWhatsApp = kind == SocialKind.WHATSAPP
     val script = if (isWhatsApp) WHATSAPP_SCRIPT else INSTAGRAM_SCRIPT
+    val documentStartScripts = remember {
+        try {
+            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+        } catch (_: Throwable) {
+            false
+        }
+    }
 
     val cached = remember(instance.instanceId) { CloneWebViewPool.get(instance.instanceId) }
     var webView by remember(instance.instanceId) { mutableStateOf<WebView?>(cached) }
@@ -359,30 +415,29 @@ private fun SocialWebHost(
     var loadError by remember(instance.instanceId) { mutableStateOf<String?>(null) }
     var reloadKey by remember(instance.instanceId) { mutableIntStateOf(0) }
     var lastHandledBackAt by remember(instance.instanceId) { mutableLongStateOf(0L) }
-    var audioFocus by remember { mutableStateOf<AudioFocusRequest?>(null) }
-    var callActive by remember(instance.instanceId) { mutableStateOf(false) }
+    var diagnostics by remember { mutableStateOf<String?>(null) }
     var pendingPermission by remember { mutableStateOf<PermissionRequest?>(null) }
 
     fun osGranted(permission: String): Boolean =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
     fun enterCallAudio() {
-        if (!isWhatsApp || callActive) return
-        callActive = true
-        audioFocus = setWhatsAppCallAudioMode(context, active = true, speakerphoneOn = true)
+        if (!isWhatsApp || WaCallHolder.audioActive) return
+        WaCallHolder.audioActive = true
+        WaCallHolder.focus = setWhatsAppCallAudioMode(context, active = true, speakerphoneOn = true)
         webView?.keepScreenOn = true
     }
 
     fun leaveCallAudio() {
-        if (!callActive) return
-        callActive = false
+        if (!WaCallHolder.audioActive) return
+        WaCallHolder.audioActive = false
         try {
-            audioFocus?.let { req ->
+            WaCallHolder.focus?.let { req ->
                 (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.abandonAudioFocusRequest(req)
             }
         } catch (_: Exception) {
         }
-        audioFocus = null
+        WaCallHolder.focus = null
         setWhatsAppCallAudioMode(context, active = false)
         webView?.keepScreenOn = false
     }
@@ -399,7 +454,6 @@ private fun SocialWebHost(
             if (allowed.isEmpty()) request.deny() else request.grant(allowed.toTypedArray())
         } catch (_: Exception) {
         }
-        if (allowed.isNotEmpty()) enterCallAudio()
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -429,132 +483,121 @@ private fun SocialWebHost(
                 }
             } catch (_: Exception) {
             }
-            if (callActive) {
-                try {
-                    setWhatsAppCallAudioMode(context, active = false)
-                } catch (_: Exception) {
-                }
-            }
             webView = null
         }
     }
 
-    BackHandler {
-        val wv = webView
-        if (wv == null) {
-            onMinimize()
-        } else if (isWhatsApp) {
-            val now = System.currentTimeMillis()
-            // Second Back within 0.7s always leaves, even if the page claims to have handled the first
-            if (now - lastHandledBackAt < 700L) {
-                onMinimize()
-            } else {
-                wv.evaluateJavascript("(window.__xenoBack&&window.__xenoBack())||'exit'") { res ->
-                    if (res?.contains("handled") == true) {
-                        lastHandledBackAt = System.currentTimeMillis()
-                    } else if (wv.canGoBack()) {
-                        wv.goBack()
-                    } else {
-                        onMinimize()
-                    }
-                }
+    fun handlePermissionRequest(request: PermissionRequest) {
+        val missing = mutableListOf<String>()
+        request.resources.forEach { res ->
+            if (res == PermissionRequest.RESOURCE_AUDIO_CAPTURE && !osGranted(Manifest.permission.RECORD_AUDIO)) {
+                missing.add(Manifest.permission.RECORD_AUDIO)
             }
-        } else if (wv.canGoBack()) {
-            wv.goBack()
+            if (res == PermissionRequest.RESOURCE_VIDEO_CAPTURE && !osGranted(Manifest.permission.CAMERA)) {
+                missing.add(Manifest.permission.CAMERA)
+            }
+        }
+        if (missing.isEmpty()) {
+            grantNow(request)
         } else {
-            onMinimize()
+            pendingPermission = request
+            permissionLauncher.launch(missing.toTypedArray())
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .imePadding()
-            .background(if (isWhatsApp) Color(0xFF111B21) else Color.Black)
-            .testTag(if (isWhatsApp) "whatsapp_screen" else "instagram_screen")
-    ) {
-        key(instance.instanceId, reloadKey) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    val existing = CloneWebViewPool.get(instance.instanceId)
-                    if (existing != null && reloadKey == 0) {
-                        (existing.parent as? ViewGroup)?.removeView(existing)
-                        existing.layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                        if (!isWhatsApp) existing.onResume()
-                        webView = existing
-                        progress = 100
-                        existing
-                    } else {
-                        val documentStartScripts = try {
-                            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
-                        } catch (_: Throwable) {
-                            false
-                        }
+    fun closeCallWindow() {
+        val pop = WaCallHolder.popup
+        WaCallHolder.popup = null
+        WaCallHolder.shown = false
+        leaveCallAudio()
+        if (pop != null) {
+            (pop.parent as? ViewGroup)?.removeView(pop)
+            pop.post {
+                try {
+                    pop.stopLoading()
+                    pop.destroy()
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
 
-                        WebView(ctx).apply {
-                            // Must come before anything else touches the WebView
-                            applyCloneProfile(this, instance)
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                            setLayerType(View.LAYER_TYPE_NONE, null) // let WebView composite on the GPU itself (no offscreen layer)
-                            overScrollMode = View.OVER_SCROLL_NEVER
-                            isVerticalScrollBarEnabled = false
-                            isHorizontalScrollBarEnabled = false
-                            setBackgroundColor(if (isWhatsApp) android.graphics.Color.parseColor("#111B21") else android.graphics.Color.BLACK)
+    fun createCallPopup(ctx: Context): WebView {
+        val pop = WebView(ctx)
+        applyCloneProfile(pop, instance)
+        pop.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        pop.setBackgroundColor(android.graphics.Color.parseColor("#111B21"))
+        pop.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            useWideViewPort = true
+            loadWithOverviewMode = false
+            setSupportZoom(false)
+            textZoom = 100
+            mediaPlaybackRequiresUserGesture = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(false)
+            userAgentString = desktopUserAgent(ctx)
+        }
+        applyDesktopIdentity(pop.settings, ctx)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(pop, true)
+        if (documentStartScripts) {
+            try {
+                WebViewCompat.addDocumentStartJavaScript(pop, script, setOf("*"))
+            } catch (_: Throwable) {
+            }
+        }
+        fun reveal() {
+            if (WaCallHolder.popup === pop && !WaCallHolder.shown) {
+                WaCallHolder.shown = true
+                enterCallAudio()
+            }
+        }
+        pop.webViewClient = object : WebViewClient() {
+            private fun leavesWhatsApp(url: String?): Boolean {
+                if (url == null || !url.startsWith("http")) return false
+                val host = hostOf(url)
+                return host.isNotEmpty() && !isInternalHost(SocialKind.WHATSAPP, host)
+            }
 
-                            settings.apply {
-                                javaScriptEnabled = true
-                                domStorageEnabled = true
-                                databaseEnabled = true
-                                useWideViewPort = true
-                                loadWithOverviewMode = false
-                                setSupportZoom(false)
-                                builtInZoomControls = false
-                                displayZoomControls = false
-                                textZoom = 100
-                                safeBrowsingEnabled = false
-                                mediaPlaybackRequiresUserGesture = false
-                                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                                cacheMode = WebSettings.LOAD_DEFAULT
-                                allowFileAccess = false
-                                allowContentAccess = true
-                                javaScriptCanOpenWindowsAutomatically = true
-                                setSupportMultipleWindows(true)
-                                setGeolocationEnabled(false)
-                                userAgentString = if (isWhatsApp) desktopUserAgent(ctx) else mobileUserAgent(ctx)
-                            }
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val url = request?.url?.toString()
+                if (leavesWhatsApp(url)) {
+                    openExternal(url!!)
+                    closeCallWindow()
+                    return true
+                }
+                return false
+            }
 
-                            CookieManager.getInstance().setAcceptCookie(true)
-                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                if (leavesWhatsApp(url)) {
+                    openExternal(url!!)
+                    closeCallWindow()
+                    return
+                }
+                if (url != null && url.startsWith("http")) reveal()
+                if (!documentStartScripts) view?.evaluateJavascript(script, null)
+            }
+        }
+        pop.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                request ?: return
+                handlePermissionRequest(request)
+            }
 
-                            if (isWhatsApp) {
-                                addJavascriptInterface(
-                                    SocialCallBridge { active -> if (active) enterCallAudio() else leaveCallAudio() },
-                                    "XenoCall"
-                                )
-                            }
+            override fun onCloseWindow(window: WebView?) {
+                closeCallWindow()
+            }
+        }
+        // A popup that is filled by script (never navigates) is still the call window: show it shortly
+        Handler(Looper.getMainLooper()).postDelayed({ reveal() }, 700)
+        return pop
+    }
 
-                            if (documentStartScripts) {
-                                try {
-                                    WebViewCompat.addDocumentStartJavaScript(this, script, setOf("*"))
-                                } catch (_: Throwable) {
-                                }
-                            }
-
-                            // Keeps the pull-down notification gesture working without stealing the page's scrolling
-                            GlobalSwipeDownTracker.attachToWebView(this, disallowParentIntercept = true)
-
-                            setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-                                DownloadTracker.start(ctx, url, userAgent, contentDisposition, mimeType)
-                            }
-
-                            webViewClient = object : WebViewClient() {
+    fun buildClient(ctx: Context, documentStartScripts: Boolean): WebViewClient = object : WebViewClient() {
                                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                     loadError = null
                                     if (!documentStartScripts) view?.evaluateJavascript(script, null)
@@ -613,28 +656,14 @@ private fun SocialWebHost(
                                 }
                             }
 
-                            webChromeClient = object : WebChromeClient() {
+    fun buildChrome(ctx: Context): WebChromeClient = object : WebChromeClient() {
                                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                     progress = newProgress
                                 }
 
                                 override fun onPermissionRequest(request: PermissionRequest?) {
                                     request ?: return
-                                    val missing = mutableListOf<String>()
-                                    request.resources.forEach { res ->
-                                        if (res == PermissionRequest.RESOURCE_AUDIO_CAPTURE && !osGranted(Manifest.permission.RECORD_AUDIO)) {
-                                            missing.add(Manifest.permission.RECORD_AUDIO)
-                                        }
-                                        if (res == PermissionRequest.RESOURCE_VIDEO_CAPTURE && !osGranted(Manifest.permission.CAMERA)) {
-                                            missing.add(Manifest.permission.CAMERA)
-                                        }
-                                    }
-                                    if (missing.isEmpty()) {
-                                        grantNow(request)
-                                    } else {
-                                        pendingPermission = request
-                                        permissionLauncher.launch(missing.toTypedArray())
-                                    }
+                                    handlePermissionRequest(request)
                                 }
 
                                 override fun onPermissionRequestCanceled(request: PermissionRequest?) {
@@ -656,6 +685,16 @@ private fun SocialWebHost(
                                 override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?): Boolean {
                                     val msg = resultMsg ?: return false
                                     val transport = msg.obj as? WebView.WebViewTransport ?: return false
+                                    if (isWhatsApp) {
+                                        // A call opens as a real popup window that talks to this page: host it, don't redirect it
+                                        closeCallWindow()
+                                        val pop = createCallPopup(view?.context ?: ctx)
+                                        WaCallHolder.popup = pop
+                                        WaCallHolder.shown = false
+                                        transport.webView = pop
+                                        msg.sendToTarget()
+                                        return true
+                                    }
                                     val temp = WebView(view?.context ?: ctx)
                                     temp.webViewClient = object : WebViewClient() {
                                         private var done = false
@@ -686,6 +725,116 @@ private fun SocialWebHost(
                                     return true
                                 }
                             }
+
+    BackHandler {
+        val wv = webView
+        if (isWhatsApp && WaCallHolder.popup != null && WaCallHolder.shown) {
+            closeCallWindow()
+        } else if (wv == null) {
+            onMinimize()
+        } else if (isWhatsApp) {
+            val now = System.currentTimeMillis()
+            // Second Back within 0.7s always leaves, even if the page claims to have handled the first
+            if (now - lastHandledBackAt < 700L) {
+                onMinimize()
+            } else {
+                wv.evaluateJavascript("(window.__xenoBack&&window.__xenoBack())||'exit'") { res ->
+                    if (res?.contains("handled") == true) {
+                        lastHandledBackAt = System.currentTimeMillis()
+                    } else if (wv.canGoBack()) {
+                        wv.goBack()
+                    } else {
+                        onMinimize()
+                    }
+                }
+            }
+        } else if (wv.canGoBack()) {
+            wv.goBack()
+        } else {
+            onMinimize()
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .imePadding()
+            .background(if (isWhatsApp) Color(0xFF111B21) else Color.Black)
+            .testTag(if (isWhatsApp) "whatsapp_screen" else "instagram_screen")
+    ) {
+        key(instance.instanceId, reloadKey) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    val existing = CloneWebViewPool.get(instance.instanceId)
+                    if (existing != null && reloadKey == 0) {
+                        (existing.parent as? ViewGroup)?.removeView(existing)
+                        existing.layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        if (!isWhatsApp) existing.onResume()
+                        existing.webViewClient = buildClient(ctx, documentStartScripts)
+                        existing.webChromeClient = buildChrome(ctx)
+                        webView = existing
+                        progress = 100
+                        existing
+                    } else {
+                        WebView(ctx).apply {
+                            // Must come before anything else touches the WebView
+                            applyCloneProfile(this, instance)
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            setLayerType(View.LAYER_TYPE_NONE, null) // let WebView composite on the GPU itself (no offscreen layer)
+                            overScrollMode = View.OVER_SCROLL_NEVER
+                            isVerticalScrollBarEnabled = false
+                            isHorizontalScrollBarEnabled = false
+                            setBackgroundColor(if (isWhatsApp) android.graphics.Color.parseColor("#111B21") else android.graphics.Color.BLACK)
+
+                            settings.apply {
+                                javaScriptEnabled = true
+                                domStorageEnabled = true
+                                databaseEnabled = true
+                                useWideViewPort = true
+                                loadWithOverviewMode = false
+                                setSupportZoom(false)
+                                builtInZoomControls = false
+                                displayZoomControls = false
+                                textZoom = 100
+                                safeBrowsingEnabled = false
+                                mediaPlaybackRequiresUserGesture = false
+                                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                cacheMode = WebSettings.LOAD_DEFAULT
+                                allowFileAccess = false
+                                allowContentAccess = true
+                                javaScriptCanOpenWindowsAutomatically = true
+                                setSupportMultipleWindows(true)
+                                setGeolocationEnabled(false)
+                                userAgentString = if (isWhatsApp) desktopUserAgent(ctx) else mobileUserAgent(ctx)
+                            }
+                            if (isWhatsApp) applyDesktopIdentity(settings, ctx)
+
+                            CookieManager.getInstance().setAcceptCookie(true)
+                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+
+                            if (documentStartScripts) {
+                                try {
+                                    WebViewCompat.addDocumentStartJavaScript(this, script, setOf("*"))
+                                } catch (_: Throwable) {
+                                }
+                            }
+
+                            // Keeps the pull-down notification gesture working without stealing the page's scrolling
+                            GlobalSwipeDownTracker.attachToWebView(this, disallowParentIntercept = true)
+
+                            setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+                                DownloadTracker.start(ctx, url, userAgent, contentDisposition, mimeType)
+                            }
+
+                            webViewClient = buildClient(ctx, documentStartScripts)
+                            webChromeClient = buildChrome(ctx)
 
                             val start = if (isWhatsApp) {
                                 WA_HOME
@@ -740,8 +889,47 @@ private fun SocialWebHost(
             }
         }
 
+        if (isWhatsApp) {
+            WaCallHolder.popup?.let { pv ->
+                if (WaCallHolder.shown) {
+                    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF111B21))) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = {
+                                (pv.parent as? ViewGroup)?.removeView(pv)
+                                pv
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        diagnostics?.let { report ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { diagnostics = null },
+                title = { Text("Call diagnostics") },
+                text = { Text(report, fontSize = 12.sp) },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = { diagnostics = null }) { Text("Close") } }
+            )
+        }
+
         FloatingMenuButton(
-            items = listOf(
+            items = listOfNotNull(
+                if (isWhatsApp && WaCallHolder.popup != null && WaCallHolder.shown) {
+                    FloatingMenuItem("End call window", Icons.Filled.Close) { closeCallWindow() }
+                } else null,
+                if (isWhatsApp) {
+                    FloatingMenuItem("Call diagnostics", Icons.Filled.Info) {
+                        webView?.evaluateJavascript(WHATSAPP_DIAGNOSTICS_JS) { raw ->
+                            diagnostics = try {
+                                org.json.JSONTokener(raw ?: "").nextValue() as? String ?: (raw ?: "no result")
+                            } catch (_: Exception) {
+                                raw ?: "no result"
+                            }
+                        }
+                    }
+                } else null,
                 FloatingMenuItem("Refresh", Icons.Filled.Refresh) {
                     loadError = null
                     val wv = webView
@@ -756,6 +944,7 @@ private fun SocialWebHost(
                     }
                 },
                 FloatingMenuItem("Close", Icons.Filled.Close) {
+                    closeCallWindow()
                     webView = null
                     CloneWebViewPool.destroy(instance.instanceId)
                     onClose()

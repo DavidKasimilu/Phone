@@ -1,0 +1,6 @@
+{
+  "summary": "Fix black screen on launch by removing FLAG_SECURE while preserving setHideOverlayWindows and filterTouchesWhenObscured anti-overlay protection.",
+  "updatedAt": "2026-10-19T15:07:28.046733308Z",
+  "requestFeedback": true,
+  "userFacing": true
+}

@@ -1,0 +1,424 @@
+package com.example.ui.components
+
+import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material3.Badge
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.ImageLoader
+import coil.compose.SubcomposeAsyncImage
+import coil.decode.SvgDecoder
+import coil.request.ImageRequest
+import com.example.data.models.ClonedAppInstance
+import com.example.ui.screens.CloneAppVisualIcon
+import com.example.ui.screens.resolveCloneCleanLabel
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+// ---------------------------------------------------------------------------------------------
+// Model
+// ---------------------------------------------------------------------------------------------
+
+/** One tile in the app drawer. [icon] receives the size the tile wants the icon drawn at. */
+data class DrawerEntry(
+    val key: String,
+    val label: String,
+    val badge: Int = 0,
+    val icon: @Composable (Dp) -> Unit,
+    val onClick: () -> Unit
+)
+
+data class DrawerSection(val title: String?, val entries: List<DrawerEntry>)
+
+// ---------------------------------------------------------------------------------------------
+// Floating round button (draggable, snaps to the nearest screen edge, remembers where it was)
+// ---------------------------------------------------------------------------------------------
+
+private const val FAB_PREFS = "xeno_app_drawer_fab"
+
+@Composable
+fun AppDrawerFab(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val prefs = remember { context.getSharedPreferences(FAB_PREFS, Context.MODE_PRIVATE) }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.systemBars)
+    ) {
+        val fabSizePx = with(density) { 56.dp.toPx() }
+        val marginPx = with(density) { 10.dp.toPx() }
+        val maxX = (constraints.maxWidth - fabSizePx - marginPx).coerceAtLeast(marginPx)
+        val maxY = (constraints.maxHeight - fabSizePx - marginPx).coerceAtLeast(marginPx)
+
+        val startOnLeft = remember { prefs.getBoolean("left", false) }
+        val startYFraction = remember { prefs.getFloat("y_frac", 0.62f) }
+
+        val animX = remember { Animatable(if (startOnLeft) marginPx else maxX) }
+        var y by remember { mutableFloatStateOf((maxY * startYFraction).coerceIn(marginPx, maxY)) }
+        var dragging by remember { mutableStateOf(false) }
+
+        // Keep the button on screen after rotation / window resize
+        LaunchedEffect(maxX, maxY) {
+            y = y.coerceIn(marginPx, maxY)
+            animX.snapTo(animX.value.coerceIn(marginPx, maxX))
+        }
+
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(animX.value.roundToInt(), y.roundToInt()) }
+                .size(56.dp)
+                .alpha(if (dragging) 1f else 0.92f)
+                .shadow(8.dp, CircleShape)
+                .clip(CircleShape)
+                .background(Color(0xFF2E2E2E))
+                .pointerInput(maxX, maxY) {
+                    detectDragGestures(
+                        onDragStart = { dragging = true },
+                        onDragEnd = {
+                            dragging = false
+                            val toLeft = animX.value < maxX / 2f
+                            scope.launch { animX.animateTo(if (toLeft) marginPx else maxX, tween(180)) }
+                            prefs.edit()
+                                .putBoolean("left", toLeft)
+                                .putFloat("y_frac", if (maxY > 0f) (y / maxY).coerceIn(0f, 1f) else 0.62f)
+                                .apply()
+                        },
+                        onDragCancel = { dragging = false },
+                        onDrag = { change, drag ->
+                            change.consume()
+                            y = (y + drag.y).coerceIn(marginPx, maxY)
+                            scope.launch { animX.snapTo((animX.value + drag.x).coerceIn(marginPx, maxX)) }
+                        }
+                    )
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick
+                )
+                .testTag("app_drawer_fab"),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Apps,
+                contentDescription = "Open app drawer",
+                tint = Color.White,
+                modifier = Modifier.size(28.dp)
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Square, scrollable drawer modal
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+fun AppDrawerModal(
+    visible: Boolean,
+    sections: List<DrawerSection>,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BackHandler(enabled = visible) { onDismiss() }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(140)),
+            exit = fadeOut(tween(120))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x99000000))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
+            )
+        }
+
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.86f, animationSpec = tween(180)),
+            exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.9f, animationSpec = tween(110)),
+            modifier = Modifier.align(Alignment.Center)
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.systemBars)
+                    .padding(20.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                // Perfect square: the shorter screen side minus margins, capped for tablets
+                val side = (if (maxWidth < maxHeight) maxWidth else maxHeight).coerceAtMost(420.dp)
+                Column(
+                    modifier = Modifier
+                        .size(side)
+                        .shadow(18.dp, RoundedCornerShape(26.dp))
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(Color(0xFF1C1C1E))
+                        // Swallow taps inside the card so they don't dismiss the scrim
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                        .testTag("app_drawer_modal")
+                ) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        sections.forEach { section ->
+                            if (!section.title.isNullOrBlank()) {
+                                item(
+                                    key = "title_${section.title}",
+                                    span = { GridItemSpan(maxLineSpan) }
+                                ) {
+                                    Text(
+                                        text = section.title,
+                                        color = Color(0xFF9A9A9F),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(start = 6.dp, top = 6.dp, bottom = 2.dp)
+                                    )
+                                }
+                            }
+                            items(section.entries, key = { "${section.title}_${it.key}" }) { entry ->
+                                DrawerTile(entry = entry, onDismiss = onDismiss)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerTile(entry: DrawerEntry, onDismiss: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable {
+                onDismiss()
+                entry.onClick()
+            }
+            .padding(vertical = 8.dp, horizontal = 2.dp)
+            .testTag("drawer_tile_${entry.key}")
+    ) {
+        Box(contentAlignment = Alignment.TopEnd) {
+            entry.icon(54.dp)
+            if (entry.badge > 0) {
+                Badge(modifier = Modifier.offset(x = 6.dp, y = (-4).dp)) {
+                    Text(if (entry.badge > 99) "99+" else entry.badge.toString(), fontSize = 10.sp)
+                }
+            }
+        }
+        Text(
+            text = entry.label,
+            color = Color(0xFFEDEDED),
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Brand icons: real logos from the Simple Icons CDN (SVG), drawn white on the brand colour.
+// While loading, or when offline / the CDN has no logo, the existing built-in icon is shown.
+// ---------------------------------------------------------------------------------------------
+
+private enum class Brand(
+    val slug: String,
+    val keywords: List<String>,
+    val colors: List<Color>,
+    val glyphHex: String = "FFFFFF"
+) {
+    MESSENGER("messenger", listOf("messenger", "com.facebook.orca"), listOf(Color(0xFF00B2FF), Color(0xFF006AFF))),
+    INSTAGRAM(
+        "instagram", listOf("instagram"),
+        listOf(Color(0xFF833AB4), Color(0xFFE1306C), Color(0xFFF77737), Color(0xFFFCAF45))
+    ),
+    WHATSAPP("whatsapp", listOf("whatsapp"), listOf(Color(0xFF25D366), Color(0xFF128C7E))),
+    FACEBOOK("facebook", listOf("facebook"), listOf(Color(0xFF1877F2), Color(0xFF0C5DC7))),
+    YOUTUBE("youtube", listOf("youtube", "youtu.be"), listOf(Color(0xFFFF0000), Color(0xFFCC0000))),
+    GMAIL("gmail", listOf("gmail", "com.google.android.gm", "mail.google.com"), listOf(Color(0xFFEA4335), Color(0xFFC5221F))),
+    DISCORD("discord", listOf("discord"), listOf(Color(0xFF5865F2), Color(0xFF4752C4))),
+    TIKTOK("tiktok", listOf("tiktok"), listOf(Color(0xFF111111), Color(0xFF000000))),
+    TELEGRAM("telegram", listOf("telegram"), listOf(Color(0xFF2AABEE), Color(0xFF229ED9))),
+    SNAPCHAT("snapchat", listOf("snapchat"), listOf(Color(0xFFFFFC00), Color(0xFFFFE600)), glyphHex = "000000"),
+    SPOTIFY("spotify", listOf("spotify"), listOf(Color(0xFF1ED760), Color(0xFF1DB954))),
+    NETFLIX("netflix", listOf("netflix"), listOf(Color(0xFFE50914), Color(0xFFB20710))),
+    REDDIT("reddit", listOf("reddit"), listOf(Color(0xFFFF4500), Color(0xFFD93A00))),
+    PINTEREST("pinterest", listOf("pinterest"), listOf(Color(0xFFE60023), Color(0xFFBD081C))),
+    TWITTER("x", listOf("twitter", "//x.com", "com.twitter"), listOf(Color(0xFF111111), Color(0xFF000000)))
+}
+
+private fun detectBrand(instance: ClonedAppInstance): Brand? {
+    val hay = buildString {
+        append(instance.packageName).append(' ')
+        append(instance.originalName).append(' ')
+        append(instance.displayName).append(' ')
+        append(instance.targetUrl)
+    }.lowercase()
+    return Brand.values().firstOrNull { b -> b.keywords.any { hay.contains(it) } }
+}
+
+private object BrandImageLoader {
+    @Volatile private var loader: ImageLoader? = null
+
+    fun get(context: Context): ImageLoader {
+        loader?.let { return it }
+        return synchronized(this) {
+            loader ?: ImageLoader.Builder(context.applicationContext)
+                .components { add(SvgDecoder.Factory()) }
+                .crossfade(true)
+                .build()
+                .also { loader = it }
+        }
+    }
+}
+
+/** Icon for one cloned app in the drawer. */
+@Composable
+fun BrandAppIcon(instance: ClonedAppInstance, size: Dp) {
+    val brand = remember(instance) { detectBrand(instance) }
+    val fallback: @Composable () -> Unit = {
+        CloneAppVisualIcon(instance = instance, iconSize = size - 4.dp, cornerRadius = size * 0.28f)
+    }
+    if (brand == null) {
+        fallback()
+        return
+    }
+
+    val context = LocalContext.current
+    val loader = remember { BrandImageLoader.get(context) }
+    val url = remember(brand) { "https://cdn.simpleicons.org/${brand.slug}/${brand.glyphHex}" }
+    var loaded by remember(url) { mutableStateOf(false) }
+
+    Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
+        if (loaded) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(RoundedCornerShape(size * 0.28f))
+                    .background(
+                        if (brand.colors.size > 1) Brush.linearGradient(brand.colors)
+                        else Brush.linearGradient(listOf(brand.colors[0], brand.colors[0]))
+                    )
+            )
+        }
+        SubcomposeAsyncImage(
+            model = ImageRequest.Builder(context).data(url).crossfade(true).build(),
+            imageLoader = loader,
+            contentDescription = resolveCloneCleanLabel(instance),
+            onSuccess = { loaded = true },
+            loading = { fallback() },
+            error = { fallback() },
+            modifier = if (loaded) Modifier.matchParentSize().padding(size * 0.24f) else Modifier.matchParentSize()
+        )
+    }
+}
+
+/** Plain coloured tile with a Material glyph, for built-in apps (Browser, Files, Gallery, ...). */
+@Composable
+fun GlyphAppIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    top: Color,
+    bottom: Color,
+    size: Dp,
+    description: String
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(size * 0.28f))
+            .background(Brush.verticalGradient(listOf(top, bottom)))
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = Color.White,
+            modifier = Modifier.size(size * 0.5f)
+        )
+    }
+}

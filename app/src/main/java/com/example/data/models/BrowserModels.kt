@@ -3,7 +3,7 @@ package com.example.data.models
 data class WebTab(
     val id: String,
     val title: String = "New Tab",
-    val url: String = "https://www.google.com",
+    val url: String = "xeno://newtab",
     val isLoading: Boolean = false,
     val progress: Int = 0,
     val canGoBack: Boolean = false,

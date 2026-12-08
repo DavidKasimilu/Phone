@@ -2096,27 +2096,10 @@ fun CloneWorkspaceScreen(
                                     )
                                 }
 
+                                // Normal links, data: and blob: files all land in Downloads
+                                com.example.data.PageDownloads.attach(this)
                                 setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
-                                    try {
-                                        val request = android.app.DownloadManager.Request(android.net.Uri.parse(url)).apply {
-                                            setMimeType(mimetype)
-                                            val cookies = CookieManager.getInstance().getCookie(url)
-                                            addRequestHeader("cookie", cookies)
-                                            addRequestHeader("User-Agent", userAgent)
-                                            setDescription("Downloading file...")
-                                            setTitle(android.webkit.URLUtil.guessFileName(url, contentDisposition, mimetype))
-                                            setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                                            setDestinationInExternalPublicDir(
-                                                android.os.Environment.DIRECTORY_DOWNLOADS,
-                                                android.webkit.URLUtil.guessFileName(url, contentDisposition, mimetype)
-                                            )
-                                        }
-                                        val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
-                                        dm.enqueue(request)
-                                        Toast.makeText(ctx, "Downloading file...", Toast.LENGTH_SHORT).show()
-                                    } catch (e: Exception) {
-                                        Toast.makeText(ctx, "Download failed: ${e.message}", Toast.LENGTH_SHORT).show()
-                                    }
+                                    com.example.data.PageDownloads.handle(ctx, this, url, userAgent, contentDisposition, mimetype)
                                 }
 
                                 val cookieManager = CookieManager.getInstance()

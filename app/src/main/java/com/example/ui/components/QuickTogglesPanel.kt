@@ -234,7 +234,9 @@ object PersistentTorchController {
 
 @Composable
 fun QuickTogglesPanel(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    expanded: Boolean = false,
+    onExpandedChange: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -390,7 +392,7 @@ fun QuickTogglesPanel(
     var isAirplaneOn by remember { mutableStateOf(readAirplaneOn(context)) }
     var isHotspotOn by remember { mutableStateOf(readHotspotOn(context)) }
     var internetSubtitle by remember { mutableStateOf(readInternetLabel(context)) }
-    var tilesExpanded by remember { mutableStateOf(false) }
+    val tilesExpanded = expanded
 
     // Keep the tiles in sync with the real system state while the shade is open
     LaunchedEffect(Unit) {
@@ -450,7 +452,9 @@ fun QuickTogglesPanel(
             .fillMaxWidth()
             .testTag("quick_toggles_card")
     ) {
-        // Brightness pill
+        // Brightness bar: only when the shade is extended
+        AnimatedVisibility(visible = tilesExpanded) {
+            Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -491,7 +495,9 @@ fun QuickTogglesPanel(
             )
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+            }
+        }
 
         // Top 4 tiles: Internet (network), SIM tool, Flashlight, Bluetooth
         Row(
@@ -610,7 +616,7 @@ fun QuickTogglesPanel(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .clickable { tilesExpanded = !tilesExpanded }
+                    .clickable { onExpandedChange(!tilesExpanded) }
                     .padding(6.dp)
                     .testTag("toggle_more_tiles")
             )

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.data.PageDownloads
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -829,8 +830,10 @@ private fun SocialWebHost(
                             // Keeps the pull-down notification gesture working without stealing the page's scrolling
                             GlobalSwipeDownTracker.attachToWebView(this, disallowParentIntercept = true)
 
+                            // Normal links, data: and blob: files (WhatsApp media, Instagram saves) all land in Downloads
+                            PageDownloads.attach(this)
                             setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-                                DownloadTracker.start(ctx, url, userAgent, contentDisposition, mimeType)
+                                PageDownloads.handle(ctx, this, url, userAgent, contentDisposition, mimeType)
                             }
 
                             webViewClient = buildClient(ctx, documentStartScripts)

@@ -977,7 +977,7 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
     // ==========================================
     // Browser functions (Multiple tabs & memory)
     // ==========================================
-    fun openNewBrowserTab(url: String = "https://www.google.com") {
+    fun openNewBrowserTab(url: String = "xeno://newtab") {
         val newTab = WebTab(
             id = UUID.randomUUID().toString(),
             title = "New Tab",

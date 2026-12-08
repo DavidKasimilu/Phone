@@ -11,6 +11,7 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import com.example.data.models.DeviceNotification
+import com.example.data.models.NotificationActionInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -252,6 +253,63 @@ class XenoNotificationListenerService : NotificationListenerService() {
                 .sortedByDescending { it.postTime }
         }
 
+        private fun findActive(key: String): StatusBarNotification? =
+            try {
+                instance?.activeNotifications?.firstOrNull { it.key == key }
+            } catch (_: Exception) {
+                null
+            }
+
+        /** Opens the app the notification belongs to, exactly as tapping it in the system shade would. */
+        fun openNotification(key: String): Boolean {
+            return try {
+                val sbn = findActive(key) ?: return false
+                val pi = sbn.notification.contentIntent ?: return false
+                pi.send()
+                if (sbn.notification.flags and Notification.FLAG_AUTO_CANCEL != 0) {
+                    instance?.cancelNotification(key)
+                }
+                true
+            } catch (e: Exception) {
+                Log.w("NotificationListener", "Couldn't open notification", e)
+                false
+            }
+        }
+
+        /** Presses one of the notification's own buttons (Dismiss, Snooze, Mark as read, ...). */
+        fun performAction(key: String, actionIndex: Int): Boolean {
+            return try {
+                val sbn = findActive(key) ?: return false
+                val action = sbn.notification.actions?.getOrNull(actionIndex) ?: return false
+                action.actionIntent?.send() ?: return false
+                true
+            } catch (e: Exception) {
+                Log.w("NotificationListener", "Couldn't run notification action", e)
+                false
+            }
+        }
+
+        /** Sends [text] through the notification's inline-reply action. */
+        fun sendReply(context: Context, key: String, actionIndex: Int, text: String): Boolean {
+            return try {
+                val sbn = findActive(key) ?: return false
+                val action = sbn.notification.actions?.getOrNull(actionIndex) ?: return false
+                val inputs = action.remoteInputs ?: return false
+                val fill = Intent().addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                val results = android.os.Bundle()
+                inputs.forEach { results.putCharSequence(it.resultKey, text) }
+                android.app.RemoteInput.addResultsToIntent(inputs, fill, results)
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    android.app.RemoteInput.setResultsSource(fill, android.app.RemoteInput.SOURCE_FREE_FORM_INPUT)
+                }
+                action.actionIntent?.send(context, 0, fill) ?: return false
+                true
+            } catch (e: Exception) {
+                Log.w("NotificationListener", "Couldn't send reply", e)
+                false
+            }
+        }
+
         fun dismissNotification(key: String) {
             try {
                 instance?.cancelNotification(key)
@@ -339,6 +397,34 @@ class XenoNotificationListenerService : NotificationListenerService() {
                     sbn.packageName
                 }
 
+                val notif = sbn.notification
+                val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
+                    ?.takeIf { it.isNotBlank() && it != text }
+                val inboxLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+                    ?.map { it.toString() }.orEmpty()
+                val chatLines = try {
+                    androidx.core.app.NotificationCompat.MessagingStyle
+                        .extractMessagingStyleFromNotification(notif)
+                        ?.messages?.takeLast(6)
+                        ?.map { m ->
+                            val who = m.person?.name?.toString().orEmpty()
+                            if (who.isBlank()) "${m.text}" else "$who: ${m.text}"
+                        }.orEmpty()
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val actionInfos = notif.actions.orEmpty().mapIndexedNotNull { i, a ->
+                    if (a.actionIntent == null) return@mapIndexedNotNull null
+                    val input = a.remoteInputs?.firstOrNull { it.allowFreeFormInput }
+                    NotificationActionInfo(
+                        index = i,
+                        title = a.title?.toString().orEmpty().ifBlank { if (input != null) "Reply" else "Action" },
+                        acceptsReply = input != null,
+                        replyHint = input?.label?.toString()
+                    )
+                }
+                val progressMax = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+
                 list.add(
                     DeviceNotification(
                         key = sbn.key,
@@ -347,7 +433,16 @@ class XenoNotificationListenerService : NotificationListenerService() {
                         title = title.ifBlank { appName },
                         text = text,
                         postTime = sbn.postTime,
-                        isClearable = sbn.isClearable
+                        isClearable = sbn.isClearable,
+                        bigText = big,
+                        lines = if (chatLines.isNotEmpty()) chatLines else inboxLines,
+                        category = notif.category,
+                        actions = actionInfos,
+                        progress = if (progressMax > 0) extras.getInt(Notification.EXTRA_PROGRESS, 0) else -1,
+                        progressMax = progressMax,
+                        progressIndeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false),
+                        isOngoing = notif.flags and Notification.FLAG_ONGOING_EVENT != 0,
+                        canOpen = notif.contentIntent != null
                     )
                 )
             }

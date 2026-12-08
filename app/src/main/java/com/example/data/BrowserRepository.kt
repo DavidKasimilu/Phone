@@ -19,8 +19,8 @@ class BrowserRepository(context: Context) {
         if (tabsJson.isNullOrBlank()) {
             val initialTab = WebTab(
                 id = UUID.randomUUID().toString(),
-                title = "Google",
-                url = "https://www.google.com"
+                title = "New tab",
+                url = "xeno://newtab"
             )
             return listOf(initialTab) to initialTab.id
         }
@@ -30,11 +30,14 @@ class BrowserRepository(context: Context) {
             val array = JSONArray(tabsJson)
             for (i in 0 until array.length()) {
                 val obj = array.getJSONObject(i)
+                // A tab still sitting on the old default Google page becomes the new landing page
+                val savedUrl = obj.optString("url", "xeno://newtab")
+                val isOldDefault = savedUrl.trimEnd('/') == "https://www.google.com"
                 list.add(
                     WebTab(
                         id = obj.optString("id", UUID.randomUUID().toString()),
-                        title = obj.optString("title", "New Tab"),
-                        url = obj.optString("url", "https://www.google.com"),
+                        title = if (isOldDefault) "New tab" else obj.optString("title", "New Tab"),
+                        url = if (isOldDefault) "xeno://newtab" else savedUrl,
                         isDesktopMode = obj.optBoolean("isDesktopMode", false)
                     )
                 )
@@ -44,8 +47,8 @@ class BrowserRepository(context: Context) {
         if (list.isEmpty()) {
             val fallback = WebTab(
                 id = UUID.randomUUID().toString(),
-                title = "Google",
-                url = "https://www.google.com"
+                title = "New tab",
+                url = "xeno://newtab"
             )
             return listOf(fallback) to fallback.id
         }

@@ -4,6 +4,15 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** One button on a notification (Reply, Mark as read, Snooze, Dismiss, ...). */
+data class NotificationActionInfo(
+    val index: Int,
+    val title: String,
+    /** True when the action takes typed text (an inline reply). */
+    val acceptsReply: Boolean = false,
+    val replyHint: String? = null
+)
+
 data class DeviceNotification(
     val key: String,
     val packageName: String,
@@ -11,8 +20,30 @@ data class DeviceNotification(
     val title: String,
     val text: String,
     val postTime: Long = System.currentTimeMillis(),
-    val isClearable: Boolean = true
+    val isClearable: Boolean = true,
+    /** The full, expanded text when the app provides one. */
+    val bigText: String? = null,
+    /** Extra lines (inbox style, or the latest messages of a chat). */
+    val lines: List<String> = emptyList(),
+    val category: String? = null,
+    val actions: List<NotificationActionInfo> = emptyList(),
+    val progress: Int = -1,
+    val progressMax: Int = 0,
+    val progressIndeterminate: Boolean = false,
+    val isOngoing: Boolean = false,
+    val canOpen: Boolean = false
 ) {
+    /** Can be expanded to show more (full text, lines or buttons). */
+    val isExpandable: Boolean
+        get() = bigText != null || lines.isNotEmpty() || actions.isNotEmpty() || text.length > 90
+
+    /** Alarms, timers, reminders and calls need their buttons visible without expanding. */
+    val showsActionsInline: Boolean
+        get() = actions.isNotEmpty() && (
+            category == "alarm" || category == "reminder" || category == "call" ||
+                actions.any { Regex("(?i)dismiss|snooze|stop|answer|decline|hang ?up").containsMatchIn(it.title) }
+            )
+
     val isCommunicationOrSocial: Boolean
         get() {
             val pkg = packageName.lowercase()

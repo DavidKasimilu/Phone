@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.data.PageDownloads
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -121,6 +122,7 @@ object BrowserWebViewPool {
     private val pool = mutableMapOf<String, WebView>()
     private val ready = mutableSetOf<String>()
     private val desktop = mutableMapOf<String, Boolean>()
+    private val withContent = mutableSetOf<String>()
 
     fun getOrCreate(tabId: String, context: Context): WebView {
         return pool.getOrPut(tabId) {
@@ -133,6 +135,8 @@ object BrowserWebViewPool {
         }
     }
 
+    internal fun hasContent(tabId: String) = tabId in withContent
+    internal fun markContent(tabId: String) { withContent.add(tabId) }
     internal fun isReady(tabId: String) = tabId in ready
     internal fun markReady(tabId: String) { ready.add(tabId) }
     internal fun appliedDesktop(tabId: String): Boolean? = desktop[tabId]
@@ -141,6 +145,7 @@ object BrowserWebViewPool {
     fun remove(tabId: String) {
         ready.remove(tabId)
         desktop.remove(tabId)
+        withContent.remove(tabId)
         pool.remove(tabId)?.let { wv ->
             try {
                 (wv.parent as? ViewGroup)?.removeView(wv)
@@ -224,6 +229,8 @@ fun BrowserScreen(
     val latestOnLoading by rememberUpdatedState(onUpdateTabLoading)
     val latestOnNav by rememberUpdatedState(onUpdateTabNavState)
     val latestOpenTab by rememberUpdatedState(onOpenNewTab)
+    val latestCloseTab by rememberUpdatedState(onCloseTab)
+    val tabCount by rememberUpdatedState(tabs.size)
 
     var webView by remember(tabId) { mutableStateOf<WebView?>(null) }
     var progress by remember(tabId) { mutableIntStateOf(0) }
@@ -417,6 +424,7 @@ fun BrowserScreen(
                                     }
                                     CookieManager.getInstance().setAcceptCookie(true)
                                     CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
+                                    PageDownloads.attach(wv) // lets pages save blob: / data: files
                                     wv.setBackgroundColor(android.graphics.Color.WHITE)
                                     wv.overScrollMode = View.OVER_SCROLL_NEVER
                                     BrowserWebViewPool.markReady(tabId)
@@ -442,13 +450,26 @@ fun BrowserScreen(
                                 }
 
                                 wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-                                    val id = DownloadTracker.start(ctx, url, userAgent, contentDisposition, mimeType)
-                                    val name = URLUtil.guessFileName(url, contentDisposition, mimeType)
-                                    Toast.makeText(
-                                        ctx,
-                                        if (id >= 0) "Downloading $name" else "This kind of download isn't supported",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    PageDownloads.handle(ctx, wv, url, userAgent, contentDisposition, mimeType)
+
+                                    // The click turned into a file download, not a new page: the page stays as it was
+                                    if (currentTabId == tabId) {
+                                        progress = 100
+                                        latestOnLoading(false, 100)
+                                        wv.url?.let { if (it.startsWith("http")) liveUrl = it }
+                                        if (!BrowserWebViewPool.hasContent(tabId)) {
+                                            // This tab only existed to start the download and never showed anything:
+                                            // close it instead of leaving a blank white tab
+                                            wv.post {
+                                                if (tabCount > 1) {
+                                                    latestCloseTab(tabId)
+                                                } else {
+                                                    BrowserWebViewPool.remove(tabId)
+                                                    latestOnUrl(NEW_TAB_URL, "New tab")
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
 
                                 wv.webViewClient = object : WebViewClient() {
@@ -469,6 +490,7 @@ fun BrowserScreen(
                                         } catch (_: Exception) {
                                         }
                                         if (url != null && url.startsWith("http")) {
+                                            BrowserWebViewPool.markContent(tabId)
                                             liveUrl = url
                                             latestOnUrl(url, view?.title.orEmpty())
                                         }
@@ -561,30 +583,49 @@ fun BrowserScreen(
                                         val msg = resultMsg ?: return false
                                         val transport = msg.obj as? WebView.WebViewTransport ?: return false
                                         val temp = WebView(ctx)
-                                        temp.webViewClient = object : WebViewClient() {
-                                            private var done = false
-                                            private fun route(url: String?) {
-                                                if (done || url.isNullOrBlank() || url == "about:blank") return
-                                                done = true
-                                                latestOpenTab(url)
-                                                temp.post {
-                                                    try {
-                                                        temp.stopLoading()
-                                                        temp.destroy()
-                                                    } catch (_: Exception) {
-                                                    }
+                                        temp.settings.javaScriptEnabled = true
+                                        temp.settings.domStorageEnabled = true
+                                        temp.settings.userAgentString = mobileUserAgent(ctx)
+                                        CookieManager.getInstance().setAcceptThirdPartyCookies(temp, true)
+                                        var finished = false
+                                        fun finish(openUrl: String?) {
+                                            if (finished) return
+                                            finished = true
+                                            if (openUrl != null) latestOpenTab(openUrl)
+                                            temp.post {
+                                                try {
+                                                    temp.stopLoading()
+                                                    temp.destroy()
+                                                } catch (_: Exception) {
                                                 }
                                             }
-
+                                        }
+                                        // A link that is really a file: download it, and do NOT open an empty tab for it
+                                        temp.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+                                            PageDownloads.handle(ctx, null, url, userAgent, contentDisposition, mimeType)
+                                            finish(null)
+                                        }
+                                        temp.webViewClient = object : WebViewClient() {
                                             override fun shouldOverrideUrlLoading(v: WebView?, request: WebResourceRequest?): Boolean {
-                                                route(request?.url?.toString())
-                                                return true
+                                                val scheme = request?.url?.scheme?.lowercase().orEmpty()
+                                                return scheme != "http" && scheme != "https"
                                             }
 
-                                            override fun onPageStarted(v: WebView?, url: String?, favicon: Bitmap?) {
-                                                route(url)
+                                            // First real content on screen: this is a page, so it becomes a tab
+                                            override fun onPageCommitVisible(v: WebView?, url: String?) {
+                                                if (!url.isNullOrBlank() && url != "about:blank") finish(url)
+                                            }
+
+                                            override fun onPageFinished(v: WebView?, url: String?) {
+                                                if (!url.isNullOrBlank() && url != "about:blank") finish(url)
+                                            }
+
+                                            override fun onReceivedError(v: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                                                if (request?.isForMainFrame == true) finish(request?.url?.toString())
                                             }
                                         }
+                                        // A window that never navigates anywhere is cleaned up
+                                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ finish(null) }, 20_000L)
                                         transport.webView = temp
                                         msg.sendToTarget()
                                         return true

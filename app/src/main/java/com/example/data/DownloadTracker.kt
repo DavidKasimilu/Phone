@@ -47,6 +47,47 @@ object DownloadTracker {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var poller: Job? = null
     private val _items = MutableStateFlow<List<TransferItem>>(emptyList())
+
+    // Files the app saves itself (blob:/data: downloads written by PageDownloads). They have negative ids.
+    private val localLock = Any()
+    private var local: List<TransferItem> = emptyList()
+    private var lastSystem: List<TransferItem> = emptyList()
+    private var nextLocalId = -1L
+
+    private fun publish() {
+        synchronized(localLock) { _items.value = local + lastSystem }
+    }
+
+    fun localBegin(fileName: String, mimeType: String, total: Long): Long {
+        synchronized(localLock) {
+            val id = nextLocalId--
+            local = listOf(
+                TransferItem(id, fileName, "", 0L, total, TransferState.RUNNING, null, mimeType)
+            ) + local
+            publish()
+            return id
+        }
+    }
+
+    fun localUpdate(id: Long, bytes: Long) {
+        synchronized(localLock) {
+            local = local.map { if (it.id == id) it.copy(bytes = bytes) else it }
+            publish()
+        }
+    }
+
+    fun localFinish(id: Long, path: String?, ok: Boolean) {
+        synchronized(localLock) {
+            local = local.map {
+                if (it.id == id) it.copy(
+                    state = if (ok) TransferState.DONE else TransferState.FAILED,
+                    localPath = path,
+                    total = if (ok) it.bytes else it.total
+                ) else it
+            }
+            publish()
+        }
+    }
     val items: StateFlow<List<TransferItem>> = _items.asStateFlow()
 
     /** Number of transfers that are not finished yet (for the small progress pill in the browser). */
@@ -98,11 +139,26 @@ object DownloadTracker {
     }
 
     fun cancel(context: Context, id: Long) {
+        if (id < 0) {
+            // A file the app saved itself: remove the entry and the saved file
+            synchronized(localLock) {
+                local.firstOrNull { it.id == id }?.localPath?.let { path ->
+                    try {
+                        File(path).delete()
+                    } catch (_: Exception) {
+                    }
+                }
+                local = local.filterNot { it.id == id }
+                publish()
+            }
+            return
+        }
         try {
             (context.applicationContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(id)
         } catch (_: Exception) {
         }
-        _items.value = _items.value.filterNot { it.id == id }
+        lastSystem = lastSystem.filterNot { it.id == id }
+        publish()
     }
 
     /** Re-read everything the DownloadManager knows; also starts the poller when something is running. */
@@ -110,7 +166,8 @@ object DownloadTracker {
         val app = context.applicationContext
         scope.launch {
             val list = withContext(Dispatchers.IO) { query(app) }
-            _items.value = list
+            lastSystem = list
+            publish()
             if (list.any { it.state == TransferState.RUNNING || it.state == TransferState.QUEUED }) ensurePolling(app)
         }
     }
@@ -120,7 +177,8 @@ object DownloadTracker {
         poller = scope.launch {
             while (isActive) {
                 val list = withContext(Dispatchers.IO) { query(app) }
-                _items.value = list
+                lastSystem = list
+                publish()
                 val busy = list.any { it.state == TransferState.RUNNING || it.state == TransferState.QUEUED }
                 if (!busy) break
                 delay(450)

@@ -797,10 +797,12 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
         // 2. Background verification & read-state persistence without blocking UI
         viewModelScope.launch(Dispatchers.IO) {
             val freshMessages = smsRepo.getMessagesForThread(thread.threadId, thread.address)
-            val resolvedName = if (thread.contactName.isNullOrBlank() && !thread.address.any { it.isLetter() }) {
-                contactsRepo.resolveContactNameFast(thread.address)
+            // Always look the name up again (a saved name may have changed since the thread was cached)
+            val resolvedName = if (!thread.address.any { it.isLetter() }) {
+                (contactsRepo.resolveContactNameFast(thread.address)
                     ?: contactsRepo.resolveContactName(thread.address)
-                    ?: com.example.telecom.XenoNotificationHelper.resolveContactNameQuick(getApplication(), thread.address)
+                    ?: com.example.telecom.XenoNotificationHelper.resolveContactNameQuick(getApplication(), thread.address))
+                    ?: thread.contactName
             } else thread.contactName
 
             if (_uiState.value.activeChatThread?.threadId == thread.threadId) {
@@ -818,8 +820,10 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startChatWithNumber(number: String, name: String? = null) {
         val cleanTarget = number.filter { it.isDigit() }
+        // +254 712... and 0712... are the same person: compare the last 9 digits
         val existingThread = _uiState.value.smsThreads.find {
-            it.address.filter { c -> c.isDigit() } == cleanTarget
+            val d = it.address.filter { c -> c.isDigit() }
+            d == cleanTarget || (d.length >= 9 && cleanTarget.length >= 9 && d.takeLast(9) == cleanTarget.takeLast(9))
         }
         val resolvedName = name?.takeIf { it.isNotBlank() }
             ?: when {
@@ -1681,7 +1685,14 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
     // In-App & System Notification Popups logic
     fun handleIncomingSms(address: String, body: String, date: Long = System.currentTimeMillis()) {
         viewModelScope.launch {
-            val contactName = contactsRepo.resolveContactName(address) ?: address
+            // Same lookup chain as the system notification, so both always show the same sender
+            val contactName = when {
+                address.any { it.isLetter() } -> address
+                else -> contactsRepo.resolveContactNameFast(address)
+                    ?: contactsRepo.resolveContactName(address)
+                    ?: XenoNotificationHelper.resolveContactNameQuick(getApplication(), address)
+                    ?: address
+            }
             val threadId = smsRepo.getThreadIdForAddress(address) ?: address.hashCode().toLong()
             val threads = smsRepo.getConversations()
 

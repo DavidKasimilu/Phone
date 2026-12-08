@@ -177,6 +177,26 @@ private val WHATSAPP_SCRIPT = """
   try {
     if (!window.chrome) window.chrome = { runtime: {} };
   } catch (e) {}
+  // A desktop has no touch screen and a mouse pointer: answer the way a desktop would
+  try {
+    Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: function () { return 0; }, configurable: true });
+  } catch (e) {}
+  try {
+    ['ontouchstart', 'ontouchend', 'ontouchmove', 'ontouchcancel'].forEach(function (k) {
+      try { delete window[k]; } catch (e) {}
+      try { delete Window.prototype[k]; } catch (e) {}
+      try { delete GlobalEventHandlers.prototype[k]; } catch (e) {}
+    });
+  } catch (e) {}
+  try {
+    var mm = window.matchMedia.bind(window);
+    window.matchMedia = function (q) {
+      var m = String(q).replace(/\s+/g, ' ').trim();
+      if (/^\(\s*(any-)?pointer\s*:\s*coarse\s*\)$/.test(m) || /^\(\s*(any-)?hover\s*:\s*none\s*\)$/.test(m)) return mm('not all');
+      if (/^\(\s*(any-)?pointer\s*:\s*fine\s*\)$/.test(m) || /^\(\s*(any-)?hover\s*:\s*hover\s*\)$/.test(m)) return mm('all');
+      return mm(q);
+    };
+  } catch (e) {}
 
   // Android Back: step out of panels / the open chat before leaving the app
   window.__xenoBack = function () {
@@ -280,6 +300,18 @@ private object WaCallHolder {
     var shown by mutableStateOf(false)
     var audioActive = false
     var focus: AudioFocusRequest? = null
+
+    /** The last few console warnings/errors from WhatsApp Web, shown in the call diagnostics. */
+    val console = java.util.ArrayDeque<String>()
+
+    fun logConsole(line: String) {
+        synchronized(console) {
+            console.addLast(line.take(240))
+            while (console.size > 40) console.removeFirst()
+        }
+    }
+
+    fun consoleText(): String = synchronized(console) { console.joinToString("\n") }
 }
 
 /**
@@ -332,6 +364,12 @@ private val WHATSAPP_DIAGNOSTICS_JS = """
   try { t('SharedArrayBuffer', typeof SharedArrayBuffer); } catch (e) {}
   try { t('window.chrome', typeof window.chrome); } catch (e) {}
   try { t('platform', navigator.platform); } catch (e) {}
+  try { t('pointer coarse / hover', window.matchMedia('(pointer: coarse)').matches + ' / ' + window.matchMedia('(hover: hover)').matches); } catch (e) {}
+  try { t('screen / window', screen.width + 'x' + screen.height + ' / ' + innerWidth + 'x' + innerHeight); } catch (e) {}
+  try {
+    var d = document.querySelector('[role="dialog"],[data-animate-modal-popup="true"]');
+    t('open dialog', d ? (d.innerText || '').slice(0, 300) : 'none');
+  } catch (e) {}
   try { t('touch points', navigator.maxTouchPoints); } catch (e) {}
   try {
     var u = navigator.userAgentData;
@@ -667,6 +705,17 @@ private fun SocialWebHost(
                                     handlePermissionRequest(request)
                                 }
 
+                                override fun onConsoleMessage(cm: android.webkit.ConsoleMessage?): Boolean {
+                                    if (isWhatsApp && cm != null) {
+                                        val msg = cm.message().orEmpty()
+                                        val interesting = cm.messageLevel() != android.webkit.ConsoleMessage.MessageLevel.LOG &&
+                                            cm.messageLevel() != android.webkit.ConsoleMessage.MessageLevel.DEBUG ||
+                                            msg.contains("support", ignoreCase = true) || msg.contains("call", ignoreCase = true)
+                                        if (interesting) WaCallHolder.logConsole("[${cm.messageLevel()}] $msg")
+                                    }
+                                    return false
+                                }
+
                                 override fun onPermissionRequestCanceled(request: PermissionRequest?) {
                                     if (pendingPermission === request) pendingPermission = null
                                 }
@@ -913,7 +962,14 @@ private fun SocialWebHost(
                 onDismissRequest = { diagnostics = null },
                 title = { Text("Call diagnostics") },
                 text = { Text(report, fontSize = 12.sp) },
-                confirmButton = { androidx.compose.material3.TextButton(onClick = { diagnostics = null }) { Text("Close") } }
+                confirmButton = { androidx.compose.material3.TextButton(onClick = { diagnostics = null }) { Text("Close") } },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("WhatsApp call diagnostics", report))
+                        android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+                    }) { Text("Copy") }
+                }
             )
         }
 
@@ -925,11 +981,13 @@ private fun SocialWebHost(
                 if (isWhatsApp) {
                     FloatingMenuItem("Call diagnostics", Icons.Filled.Info) {
                         webView?.evaluateJavascript(WHATSAPP_DIAGNOSTICS_JS) { raw ->
-                            diagnostics = try {
+                            val page = try {
                                 org.json.JSONTokener(raw ?: "").nextValue() as? String ?: (raw ?: "no result")
                             } catch (_: Exception) {
                                 raw ?: "no result"
                             }
+                            val log = WaCallHolder.consoleText()
+                            diagnostics = if (log.isBlank()) page else page + "\n\nRecent console messages:\n" + log
                         }
                     }
                 } else null,

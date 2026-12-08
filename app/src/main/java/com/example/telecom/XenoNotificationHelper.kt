@@ -109,6 +109,10 @@ object XenoNotificationHelper {
         if (phoneNumber.isBlank() || phoneNumber == "Private Number" || phoneNumber == "Unknown Caller") return null
         val trimmed = phoneNumber.trim()
         if (PriorityContactManager.isSyntheticPriorityName(trimmed)) return null
+        // Business senders ("MPESA") and short codes are not phone numbers: matching them to a saved
+        // contact could only ever give the wrong name
+        if (trimmed.any { it.isLetter() }) return null
+        if (trimmed.count { it.isDigit() } < 5) return null
 
         val hasContactsPerm = ContextCompat.checkSelfPermission(
             context,

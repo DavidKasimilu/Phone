@@ -390,6 +390,14 @@ class XenoNotificationListenerService : NotificationListenerService() {
                 // Skip completely empty notification stubs
                 if (title.isBlank() && text.isBlank()) continue
 
+                // Group summaries ("3 new messages") only repeat the real per-chat notifications
+                if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 &&
+                    active.any {
+                        it !== sbn && it.packageName == pkg && it.groupKey == sbn.groupKey &&
+                            it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
+                    }
+                ) continue
+
                 val appName = try {
                     val appInfo = pm.getApplicationInfo(sbn.packageName, 0)
                     pm.getApplicationLabel(appInfo).toString()
@@ -402,16 +410,39 @@ class XenoNotificationListenerService : NotificationListenerService() {
                     ?.takeIf { it.isNotBlank() && it != text }
                 val inboxLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
                     ?.map { it.toString() }.orEmpty()
+                val style = try {
+                    androidx.core.app.NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notif)
+                } catch (_: Exception) {
+                    null
+                }
                 val chatLines = try {
-                    androidx.core.app.NotificationCompat.MessagingStyle
-                        .extractMessagingStyleFromNotification(notif)
-                        ?.messages?.takeLast(6)
-                        ?.map { m ->
-                            val who = m.person?.name?.toString().orEmpty()
-                            if (who.isBlank()) "${m.text}" else "$who: ${m.text}"
-                        }.orEmpty()
+                    style?.messages?.takeLast(6)?.map { m ->
+                        val who = m.person?.name?.toString().orEmpty()
+                        if (who.isBlank()) "${m.text}" else "$who: ${m.text}"
+                    }.orEmpty()
                 } catch (_: Exception) {
                     emptyList()
+                }
+
+                // The sender, exactly as the chat app knows them: the person who wrote the latest message
+                // (a 1:1 chat is titled with them; a group keeps its own name and shows "Sender: message")
+                var shownTitle = title
+                var shownText = text
+                val lastMsg = style?.messages?.lastOrNull()
+                if (style != null && lastMsg != null) {
+                    val lastSender = lastMsg.person?.name?.toString()?.takeIf { it.isNotBlank() }
+                    val lastBody = lastMsg.text?.toString().orEmpty()
+                    if (style.isGroupConversation) {
+                        shownTitle = style.conversationTitle?.toString()?.takeIf { it.isNotBlank() } ?: title
+                        if (lastBody.isNotBlank()) shownText = if (lastSender != null) "$lastSender: $lastBody" else lastBody
+                    } else {
+                        shownTitle = lastSender ?: title
+                        if (lastBody.isNotBlank()) shownText = lastBody
+                    }
+                }
+                // A bare phone number as the sender becomes the saved contact's name
+                if (shownTitle.count { it.isDigit() } >= 5 && shownTitle.all { it.isDigit() || it in "+ ()-." }) {
+                    XenoNotificationHelper.resolveContactNameQuick(applicationContext, shownTitle)?.let { shownTitle = it }
                 }
                 val actionInfos = notif.actions.orEmpty().mapIndexedNotNull { i, a ->
                     if (a.actionIntent == null) return@mapIndexedNotNull null
@@ -430,8 +461,8 @@ class XenoNotificationListenerService : NotificationListenerService() {
                         key = sbn.key,
                         packageName = sbn.packageName,
                         appName = appName,
-                        title = title.ifBlank { appName },
-                        text = text,
+                        title = shownTitle.ifBlank { appName },
+                        text = shownText,
                         postTime = sbn.postTime,
                         isClearable = sbn.isClearable,
                         bigText = big,

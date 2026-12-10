@@ -303,6 +303,16 @@ fun QuickTogglesPanel(
         }
     }
 
+    var showBluetoothDialog by remember { mutableStateOf(false) }
+    if (showBluetoothDialog) {
+        BluetoothDialog(onDismiss = {
+            showBluetoothDialog = false
+            try {
+                isBluetoothOn = BluetoothAdapter.getDefaultAdapter()?.isEnabled ?: isBluetoothOn
+            } catch (_: Exception) {}
+        })
+    }
+
     fun openBluetoothSettings() {
         val intent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -543,7 +553,7 @@ fun QuickTogglesPanel(
                 title = "Bluetooth",
                 subtitle = if (isBluetoothOn) "On" else "Off",
                 active = isBluetoothOn,
-                onClick = { openBluetoothSettings() },
+                onClick = { showBluetoothDialog = true },
                 testTag = "toggle_bluetooth",
                 modifier = Modifier.weight(1f)
             )

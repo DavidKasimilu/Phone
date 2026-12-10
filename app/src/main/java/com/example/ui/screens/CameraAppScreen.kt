@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
@@ -161,11 +166,20 @@ fun CameraAppScreen(
     var currentImageCapture by remember { mutableStateOf<ImageCapture?>(null) }
 
     // Picture quality: scene enhancement (HDR / night / auto, where the phone offers it) and manual brightness
-    var enhanceOn by remember { mutableStateOf(true) }
+    var enhanceOn by remember { mutableStateOf(false) } // HDR processing is slower: off until you turn it on
     var enhanceAvailable by remember { mutableStateOf(false) }
     var exposureIndex by remember { mutableStateOf(0) }
     var showExposure by remember { mutableStateOf(false) }
     var exposureTouchStamp by remember { mutableStateOf(0L) }
+    var zoomRatio by remember { mutableStateOf(1f) }
+    var showZoomLabel by remember { mutableStateOf(false) }
+    var zoomStamp by remember { mutableStateOf(0L) }
+    LaunchedEffect(zoomStamp) {
+        if (zoomStamp != 0L) {
+            kotlinx.coroutines.delay(1500)
+            showZoomLabel = false
+        }
+    }
 
     LaunchedEffect(exposureTouchStamp) {
         if (exposureTouchStamp != 0L) {
@@ -242,8 +256,8 @@ fun CameraAppScreen(
                                 .build()
                         )
                         .setTargetRotation(rotation)
-                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-                        .setJpegQuality(100)
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_ZERO_SHUTTER_LAG) // snaps the frame you saw; CameraX falls back by itself where unsupported
+                        .setJpegQuality(95)
                         .setFlashMode(if (flashOn) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF)
                         .build()
                     currentImageCapture = imageCapture
@@ -274,6 +288,7 @@ fun CameraAppScreen(
                         val cam = cameraProvider.bindToLifecycle(lifecycleOwner, selector, useCaseGroup)
                         cameraInstance = cam
                         exposureIndex = 0
+                        zoomRatio = 1f
                         if (flashOn && cam.cameraInfo.hasFlashUnit()) {
                             cam.cameraControl.enableTorch(true)
                         }
@@ -287,33 +302,30 @@ fun CameraAppScreen(
                         }
                     }
 
-                    if (enhanceOn) {
-                        // HDR / night / auto scene mode: the phone maker's own image processing, when it has one
-                        val extensionsFuture = ExtensionsManager.getInstanceAsync(context, cameraProvider)
-                        extensionsFuture.addListener({
-                            try {
-                                val manager = extensionsFuture.get()
-                                val mode = listOf(ExtensionMode.AUTO, ExtensionMode.HDR, ExtensionMode.NIGHT)
-                                    .firstOrNull { manager.isExtensionAvailable(baseSelector, it) }
-                                enhanceAvailable = mode != null
-                                if (mode != null) {
-                                    try {
-                                        bindWith(manager.getExtensionEnabledCameraSelector(baseSelector, mode))
-                                    } catch (e: Exception) {
-                                        e.printStackTrace()
-                                        bindPlain()
-                                    }
-                                } else {
+                    // HDR / night / auto scene mode is the phone maker's own processing; it is slower, so it
+                    // is only used when switched on, but we always check whether it is there
+                    val extensionsFuture = ExtensionsManager.getInstanceAsync(context, cameraProvider)
+                    extensionsFuture.addListener({
+                        try {
+                            val manager = extensionsFuture.get()
+                            val mode = listOf(ExtensionMode.AUTO, ExtensionMode.HDR, ExtensionMode.NIGHT)
+                                .firstOrNull { manager.isExtensionAvailable(baseSelector, it) }
+                            enhanceAvailable = mode != null
+                            if (enhanceOn && mode != null) {
+                                try {
+                                    bindWith(manager.getExtensionEnabledCameraSelector(baseSelector, mode))
+                                } catch (e: Exception) {
+                                    e.printStackTrace()
                                     bindPlain()
                                 }
-                            } catch (e: Exception) {
-                                e.printStackTrace()
+                            } else {
                                 bindPlain()
                             }
-                        }, ContextCompat.getMainExecutor(context))
-                    } else {
-                        bindPlain()
-                    }
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                            bindPlain()
+                        }
+                    }, ContextCompat.getMainExecutor(context))
                 } catch (exc: Exception) {
                     exc.printStackTrace()
                 }
@@ -333,6 +345,8 @@ fun CameraAppScreen(
         if (isCapturing) return
         val capture = currentImageCapture
         isCapturing = true
+        // The shutter is ready again right away; saving happens in the background
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ isCapturing = false }, 150)
         val photoId = System.currentTimeMillis()
         val fileName = "IMG_$photoId.jpg"
         val cacheFile = File(context.cacheDir, fileName)
@@ -443,6 +457,35 @@ fun CameraAppScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .pointerInput(cameraInstance) {
+                                // Two fingers: pinch to zoom
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    do {
+                                        val event = awaitPointerEvent()
+                                        if (event.changes.size >= 2) {
+                                            val change = event.calculateZoom()
+                                            val cam = cameraInstance
+                                            if (cam != null && change != 1f) {
+                                                val st = cam.cameraInfo.zoomState.value
+                                                val lo = st?.minZoomRatio ?: 1f
+                                                val hi = st?.maxZoomRatio ?: 1f
+                                                val next = (zoomRatio * change).coerceIn(lo, hi)
+                                                if (next != zoomRatio) {
+                                                    zoomRatio = next
+                                                    try {
+                                                        cam.cameraControl.setZoomRatio(next)
+                                                    } catch (_: Exception) {
+                                                    }
+                                                    showZoomLabel = true
+                                                    zoomStamp = System.currentTimeMillis()
+                                                }
+                                            }
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    } while (event.changes.any { it.pressed })
+                                }
+                            }
+                            .pointerInput(cameraInstance) {
                                 detectTapGestures { offset ->
                                     val cam = cameraInstance
                                     if (cam != null) {
@@ -459,39 +502,47 @@ fun CameraAppScreen(
                             }
                     )
 
+                    if (zoomRatio > 1.01f || showZoomLabel) {
+                        Text(
+                            text = String.format(java.util.Locale.US, "%.1fx", zoomRatio),
+                            color = CameraYellow,
+                            fontSize = 14.sp,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 58.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.Black.copy(alpha = 0.45f))
+                                .clickable {
+                                    zoomRatio = 1f
+                                    try {
+                                        cameraInstance?.cameraControl?.setZoomRatio(1f)
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                                .testTag("camera_zoom_label")
+                        )
+                    }
+
                     // Brightness: appears after tapping the picture, fades away after a few seconds
                     val exposureState = cameraInstance?.cameraInfo?.exposureState
                     if (showExposure && exposureState != null && exposureState.isExposureCompensationSupported) {
                         val range = exposureState.exposureCompensationRange
                         if (range.upper > range.lower) {
-                            Row(
+                            ThinExposureLine(
+                                index = exposureIndex,
+                                lower = range.lower,
+                                upper = range.upper,
+                                onIndex = {
+                                    exposureIndex = it
+                                    exposureTouchStamp = System.currentTimeMillis()
+                                },
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .padding(start = 28.dp, end = 28.dp, bottom = 16.dp)
-                                    .clip(RoundedCornerShape(26.dp))
-                                    .background(Color.Black.copy(alpha = 0.55f))
-                                    .padding(horizontal = 14.dp)
-                                    .testTag("camera_exposure_slider"),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Filled.WbSunny, contentDescription = "Darker", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
-                                androidx.compose.material3.Slider(
-                                    value = exposureIndex.toFloat(),
-                                    onValueChange = {
-                                        exposureIndex = it.toInt().coerceIn(range.lower, range.upper)
-                                        exposureTouchStamp = System.currentTimeMillis()
-                                    },
-                                    valueRange = range.lower.toFloat()..range.upper.toFloat(),
-                                    steps = (range.upper - range.lower - 1).coerceAtLeast(0),
-                                    colors = androidx.compose.material3.SliderDefaults.colors(
-                                        thumbColor = CameraYellow,
-                                        activeTrackColor = CameraYellow,
-                                        inactiveTrackColor = Color.White.copy(alpha = 0.3f)
-                                    ),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Icon(Icons.Filled.WbSunny, contentDescription = "Brighter", tint = Color.White, modifier = Modifier.size(24.dp))
-                            }
+                                    .padding(horizontal = 36.dp)
+                                    .padding(bottom = 14.dp)
+                                    .testTag("camera_exposure_slider")
+                            )
                         }
                     }
                 }
@@ -763,5 +814,60 @@ private fun saveFallbackPhoto(
         onComplete(mediaItem)
     } catch (e: Exception) {
         e.printStackTrace()
+    }
+}
+
+
+/** A thin line with a draggable dot: the whole brightness control. Tap or drag anywhere along the line. */
+@Composable
+private fun ThinExposureLine(
+    index: Int,
+    lower: Int,
+    upper: Int,
+    onIndex: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val dotPx = with(density) { 14.dp.toPx() }
+    var widthPx by remember { mutableStateOf(0f) }
+    val fraction = ((index - lower).toFloat() / (upper - lower).toFloat()).coerceIn(0f, 1f)
+
+    fun pick(x: Float) {
+        val track = widthPx - dotPx
+        if (track <= 0f) return
+        val f = ((x - dotPx / 2f) / track).coerceIn(0f, 1f)
+        onIndex((lower + f * (upper - lower)).let { kotlin.math.round(it).toInt() }.coerceIn(lower, upper))
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .onSizeChanged { widthPx = it.width.toFloat() }
+            .pointerInput(lower, upper) {
+                androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                    onDragStart = { pick(it.x) }
+                ) { change, _ ->
+                    change.consume()
+                    pick(change.position.x)
+                }
+            }
+            .pointerInput(lower, upper) { detectTapGestures { pick(it.x) } },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .clip(RoundedCornerShape(1.dp))
+                .background(Color.White.copy(alpha = 0.85f))
+        )
+        Box(
+            modifier = Modifier
+                .offset { androidx.compose.ui.unit.IntOffset((fraction * (widthPx - dotPx)).toInt(), 0) }
+                .size(14.dp)
+                .clip(CircleShape)
+                .background(CameraYellow)
+        )
     }
 }

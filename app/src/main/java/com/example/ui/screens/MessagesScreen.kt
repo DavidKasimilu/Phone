@@ -798,7 +798,7 @@ fun DeviceNotificationsWindow(
                     items = notifications,
                     key = { index, notif -> "dev_notif_${notif.key}_${notif.postTime}_$index" }
                 ) { _, notif ->
-                    NotificationCard(
+                    SwipeableNotificationCard(
                         notification = notif,
                         onDismiss = { onDismissNotification(notif.key) },
                         modifier = Modifier.fillMaxWidth()
@@ -866,6 +866,39 @@ fun DeviceNotificationsWindow(
                 }
             }
         }
+    }
+}
+
+/** A notification you can swipe away to either side, like in the system shade. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun SwipeableNotificationCard(
+    notification: DeviceNotification,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val dismissState = androidx.compose.material3.rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (notification.isClearable && value != androidx.compose.material3.SwipeToDismissBoxValue.Settled) {
+                onDismiss()
+                true
+            } else {
+                false
+            }
+        }
+    )
+    androidx.compose.material3.SwipeToDismissBox(
+        state = dismissState,
+        modifier = modifier,
+        enableDismissFromStartToEnd = notification.isClearable,
+        enableDismissFromEndToStart = notification.isClearable,
+        backgroundContent = {}
+    ) {
+        NotificationCard(
+            notification = notification,
+            onDismiss = onDismiss,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

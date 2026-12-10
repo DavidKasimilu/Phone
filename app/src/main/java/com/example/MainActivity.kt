@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.widthIn
@@ -669,6 +670,9 @@ fun XenoApp(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(effectivePadding)
+                    // The padding above already leaves room for the system bars. Telling child screens so keeps
+                    // imePadding() from adding the navigation-bar height a second time (the gap above the keyboard).
+                    .consumeWindowInsets(effectivePadding)
                     .nestedScroll(rootNestedScrollConnection)
             ) {
                 if (uiState.showCameraApp) {

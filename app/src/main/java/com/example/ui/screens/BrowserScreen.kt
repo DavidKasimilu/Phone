@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.combinedClickable
+import com.example.data.BrowserShortcut
+import com.example.data.BrowserShortcuts
 import com.example.data.GoogleAccount
 import com.example.data.PageDownloads
 import android.Manifest
@@ -251,6 +254,7 @@ fun BrowserScreen(
     var googleName by remember { mutableStateOf(GoogleAccount.savedName(context)) }
     var googleEmail by remember { mutableStateOf(GoogleAccount.savedEmail(context)) }
     var showProfile by remember { mutableStateOf(false) }
+    var shortcuts by remember { mutableStateOf(BrowserShortcuts.load(context)) }
     LaunchedEffect(activeTab.url) { googleSignedIn = GoogleAccount.isSignedIn() }
 
     val transfers by DownloadTracker.items.collectAsState()
@@ -377,7 +381,19 @@ fun BrowserScreen(
                         onDownloads = onOpenDownloads,
                         onFiles = onOpenFiles,
                         onHistory = { onSetShowHistoryDialog(true) },
-                        onToggleDesktop = onToggleTabDesktopMode
+                        onToggleDesktop = onToggleTabDesktopMode,
+                        canAddShortcut = !isNewTabUrl(activeTab.url) && liveUrl.startsWith("http"),
+                        shortcutSaved = BrowserShortcuts.isSaved(shortcuts, liveUrl),
+                        onAddShortcut = {
+                            if (BrowserShortcuts.isSaved(shortcuts, liveUrl)) {
+                                Toast.makeText(context, "Already on your home screen", Toast.LENGTH_SHORT).show()
+                            } else {
+                                // The page's own title if it is short, otherwise the site name
+                                val name = activeTab.title.takeIf { it.isNotBlank() && it.length <= 18 } ?: hostLabel(liveUrl)
+                                shortcuts = BrowserShortcuts.add(context, name, liveUrl)
+                                Toast.makeText(context, "Shortcut added", Toast.LENGTH_SHORT).show()
+                            }
+                        }
                     )
                     if (progress in 1..99) {
                         LinearProgressIndicator(
@@ -395,7 +411,12 @@ fun BrowserScreen(
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 if (isNewTabUrl(activeTab.url)) {
                     BrowserStartPage(
-                        history = history,
+                        shortcuts = shortcuts,
+                        onAddShortcut = { title, url ->
+                            shortcuts = BrowserShortcuts.add(context, title, url)
+                            true
+                        },
+                        onRemoveShortcut = { id -> shortcuts = BrowserShortcuts.remove(context, id) },
                         signedIn = googleSignedIn,
                         profileName = googleName,
                         onProfileClick = {
@@ -846,7 +867,10 @@ private fun BrowserBar(
     onDownloads: () -> Unit,
     onFiles: () -> Unit,
     onHistory: () -> Unit,
-    onToggleDesktop: () -> Unit
+    onToggleDesktop: () -> Unit,
+    canAddShortcut: Boolean,
+    shortcutSaved: Boolean,
+    onAddShortcut: () -> Unit
 ) {
     var field by remember { mutableStateOf(TextFieldValue("")) }
     val focus = remember { FocusRequester() }
@@ -977,6 +1001,13 @@ private fun BrowserBar(
                     leadingIcon = { Icon(Icons.Filled.History, null) },
                     onClick = { onMenuToggle(false); onHistory() }
                 )
+                if (canAddShortcut) {
+                    DropdownMenuItem(
+                        text = { Text(if (shortcutSaved) "On home screen" else "Add shortcut") },
+                        leadingIcon = { Icon(Icons.Filled.Add, null) },
+                        onClick = { onMenuToggle(false); onAddShortcut() }
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(if (isDesktop) "Mobile site" else "Desktop site") },
                     leadingIcon = { Icon(Icons.Filled.DesktopWindows, null) },
@@ -991,68 +1022,129 @@ private fun BrowserBar(
 // Start page: one search box and your last few sites
 // ---------------------------------------------------------------------------------------------
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun BrowserStartPage(
-    history: List<BrowserHistoryItem>,
+    shortcuts: List<BrowserShortcut>,
     signedIn: Boolean,
     profileName: String?,
     onProfileClick: () -> Unit,
+    onAddShortcut: (title: String, url: String) -> Boolean,
+    onRemoveShortcut: (String) -> Unit,
     onGo: (String) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    val recent = remember(history) {
-        history.distinctBy { hostLabel(it.url) }.take(6)
-    }
+    var showAdd by remember { mutableStateOf(false) }
+    var removeMenuFor by remember { mutableStateOf<String?>(null) }
+
     Box(modifier = Modifier.fillMaxSize().background(PageColor)) {
-    Column(
-        modifier = Modifier.fillMaxSize().background(PageColor).padding(horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(PillColor)
-                .padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .padding(horizontal = 20.dp)
+                .padding(top = 90.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(Icons.Filled.Search, null, tint = Color(0xFF9A9A9F))
-            Spacer(Modifier.width(10.dp))
-            BasicTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
-                cursorBrush = SolidColor(Color(0xFF8AB4F8)),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { onGo(query) }),
-                decorationBox = { inner ->
-                    if (query.isEmpty()) Text("Search or type a URL", color = Color(0xFF8E8E93), fontSize = 16.sp)
-                    inner()
-                },
-                modifier = Modifier.weight(1f)
-            )
-        }
-        if (recent.isNotEmpty()) {
-            Spacer(Modifier.height(28.dp))
-            recent.forEach { item ->
-                Text(
-                    text = item.title.ifBlank { hostLabel(item.url) },
-                    color = Color(0xFFD0D0D0),
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onGo(item.url) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
+            // The empty search bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(PillColor)
+                    .padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.Search, null, tint = Color(0xFF9A9A9F))
+                Spacer(Modifier.width(10.dp))
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
+                    cursorBrush = SolidColor(Color(0xFF8AB4F8)),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { onGo(query) }),
+                    decorationBox = { inner ->
+                        if (query.isEmpty()) Text("Search or type a URL", color = Color(0xFF8E8E93), fontSize = 16.sp)
+                        inner()
+                    },
+                    modifier = Modifier.weight(1f)
                 )
             }
+
+            Spacer(Modifier.height(36.dp))
+
+            // Shortcuts: a circle with the site's logo, and a + at the end to add one
+            val cells: List<BrowserShortcut?> = shortcuts + listOf<BrowserShortcut?>(null)
+            cells.chunked(4).forEach { rowCells ->
+                Row(modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
+                    rowCells.forEach { cell ->
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            if (cell == null) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(CircleShape)
+                                        .background(PillColor)
+                                        .clickable { showAdd = true }
+                                        .testTag("browser_add_shortcut"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = "Add shortcut", tint = Color(0xFFD0D0D0))
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text("Add", color = Color(0xFF9A9A9F), fontSize = 11.sp, maxLines = 1)
+                            } else {
+                                Box {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(56.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFF1F3F4))
+                                            .combinedClickable(
+                                                onClick = { onGo(cell.url) },
+                                                onLongClick = { removeMenuFor = cell.id }
+                                            )
+                                            .testTag("browser_shortcut_${cell.id}"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        ShortcutLogo(cell)
+                                    }
+                                    DropdownMenu(
+                                        expanded = removeMenuFor == cell.id,
+                                        onDismissRequest = { removeMenuFor = null }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Remove shortcut") },
+                                            leadingIcon = { Icon(Icons.Filled.Delete, null) },
+                                            onClick = {
+                                                removeMenuFor = null
+                                                onRemoveShortcut(cell.id)
+                                            }
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    cell.title.ifBlank { cell.host },
+                                    color = Color(0xFFD0D0D0),
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    // Keep the last row's circles the same size as the full rows
+                    repeat(4 - rowCells.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
-    }
+
         // Profile circle: tap to sign in to Google, or to see / leave the signed-in account
         Box(
             modifier = Modifier
@@ -1078,7 +1170,62 @@ private fun BrowserStartPage(
             }
         }
     }
+
+    if (showAdd) {
+        var name by remember { mutableStateOf("") }
+        var address by remember { mutableStateOf("") }
+        var error by remember { mutableStateOf<String?>(null) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showAdd = false },
+            title = { Text("Add shortcut") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = address,
+                        onValueChange = { address = it; error = null },
+                        label = { Text("Website, e.g. youtube.com") },
+                        singleLine = true,
+                        isError = error != null,
+                        supportingText = error?.let { msg -> { Text(msg) } },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Name (optional)") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val url = BrowserShortcuts.normalizeUrl(address)
+                    if (url == null) {
+                        error = "Enter a website address"
+                    } else {
+                        onAddShortcut(name, url)
+                        showAdd = false
+                    }
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
+        )
+    }
 }
+
+/** The site's logo inside its circle; a letter while it loads or when the logo can't be fetched. */
+@Composable
+private fun ShortcutLogo(shortcut: BrowserShortcut) {
+    val letter = (shortcut.title.ifBlank { shortcut.host }).firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+    coil.compose.SubcomposeAsyncImage(
+        model = shortcut.logoUrl,
+        contentDescription = shortcut.title,
+        loading = { Text(letter, color = Color(0xFF3C4043), fontSize = 22.sp) },
+        error = { Text(letter, color = Color(0xFF3C4043), fontSize = 22.sp) },
+        modifier = Modifier.size(34.dp)
+    )
+}
+
 
 // ---------------------------------------------------------------------------------------------
 // Tabs and history

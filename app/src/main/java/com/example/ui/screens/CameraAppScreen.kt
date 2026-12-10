@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -845,7 +846,7 @@ private fun ThinExposureLine(
             .height(32.dp)
             .onSizeChanged { widthPx = it.width.toFloat() }
             .pointerInput(lower, upper) {
-                androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                detectHorizontalDragGestures(
                     onDragStart = { pick(it.x) }
                 ) { change, _ ->
                     change.consume()

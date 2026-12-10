@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.extensions.ExtensionMode
+import androidx.camera.extensions.ExtensionsManager
+import androidx.compose.material.icons.filled.WbSunny
 import android.Manifest
 import android.content.Context
 import android.content.ContentValues
@@ -154,6 +160,29 @@ fun CameraAppScreen(
     var cameraInstance by remember { mutableStateOf<Camera?>(null) }
     var currentImageCapture by remember { mutableStateOf<ImageCapture?>(null) }
 
+    // Picture quality: scene enhancement (HDR / night / auto, where the phone offers it) and manual brightness
+    var enhanceOn by remember { mutableStateOf(true) }
+    var enhanceAvailable by remember { mutableStateOf(false) }
+    var exposureIndex by remember { mutableStateOf(0) }
+    var showExposure by remember { mutableStateOf(false) }
+    var exposureTouchStamp by remember { mutableStateOf(0L) }
+
+    LaunchedEffect(exposureTouchStamp) {
+        if (exposureTouchStamp != 0L) {
+            kotlinx.coroutines.delay(4000)
+            showExposure = false
+        }
+    }
+    LaunchedEffect(exposureIndex, cameraInstance) {
+        try {
+            val cam = cameraInstance ?: return@LaunchedEffect
+            if (cam.cameraInfo.exposureState.isExposureCompensationSupported) {
+                cam.cameraControl.setExposureCompensationIndex(exposureIndex)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     val previewView = remember {
         PreviewView(context).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
@@ -185,7 +214,7 @@ fun CameraAppScreen(
 
     // Bind camera: preview + max-quality capture share one viewport so the saved photo is cropped
     // exactly like the viewfinder (1:1, 4:3 or full screen)
-    LaunchedEffect(hasCameraPermission, isFrontCamera, selectedAspect) {
+    LaunchedEffect(hasCameraPermission, isFrontCamera, selectedAspect, enhanceOn) {
         if (hasCameraPermission) {
             val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
             cameraProviderFuture.addListener({
@@ -195,13 +224,23 @@ fun CameraAppScreen(
                     val rotation = previewView.display?.rotation ?: ViewSurface.ROTATION_0
 
                     val preview = Preview.Builder()
-                        .setTargetAspectRatio(targetAspect)
+                        .setResolutionSelector(
+                            ResolutionSelector.Builder()
+                                .setAspectRatioStrategy(AspectRatioStrategy(targetAspect, AspectRatioStrategy.FALLBACK_RULE_AUTO))
+                                .build()
+                        )
                         .setTargetRotation(rotation)
                         .build()
                         .also { it.setSurfaceProvider(previewView.surfaceProvider) }
 
+                    // Largest sensor resolution available for the chosen shape, best quality over speed
                     val imageCapture = ImageCapture.Builder()
-                        .setTargetAspectRatio(targetAspect)
+                        .setResolutionSelector(
+                            ResolutionSelector.Builder()
+                                .setAspectRatioStrategy(AspectRatioStrategy(targetAspect, AspectRatioStrategy.FALLBACK_RULE_AUTO))
+                                .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+                                .build()
+                        )
                         .setTargetRotation(rotation)
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                         .setJpegQuality(100)
@@ -224,17 +263,56 @@ fun CameraAppScreen(
                         .addUseCase(imageCapture)
                         .build()
 
-                    val cameraSelector = if (isFrontCamera) {
+                    val baseSelector = if (isFrontCamera) {
                         CameraSelector.DEFAULT_FRONT_CAMERA
                     } else {
                         CameraSelector.DEFAULT_BACK_CAMERA
                     }
 
-                    cameraProvider.unbindAll()
-                    val cam = cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, useCaseGroup)
-                    cameraInstance = cam
-                    if (flashOn && cam.cameraInfo.hasFlashUnit()) {
-                        cam.cameraControl.enableTorch(true)
+                    fun bindWith(selector: CameraSelector) {
+                        cameraProvider.unbindAll()
+                        val cam = cameraProvider.bindToLifecycle(lifecycleOwner, selector, useCaseGroup)
+                        cameraInstance = cam
+                        exposureIndex = 0
+                        if (flashOn && cam.cameraInfo.hasFlashUnit()) {
+                            cam.cameraControl.enableTorch(true)
+                        }
+                    }
+
+                    fun bindPlain() {
+                        try {
+                            bindWith(baseSelector)
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                        }
+                    }
+
+                    if (enhanceOn) {
+                        // HDR / night / auto scene mode: the phone maker's own image processing, when it has one
+                        val extensionsFuture = ExtensionsManager.getInstanceAsync(context, cameraProvider)
+                        extensionsFuture.addListener({
+                            try {
+                                val manager = extensionsFuture.get()
+                                val mode = listOf(ExtensionMode.AUTO, ExtensionMode.HDR, ExtensionMode.NIGHT)
+                                    .firstOrNull { manager.isExtensionAvailable(baseSelector, it) }
+                                enhanceAvailable = mode != null
+                                if (mode != null) {
+                                    try {
+                                        bindWith(manager.getExtensionEnabledCameraSelector(baseSelector, mode))
+                                    } catch (e: Exception) {
+                                        e.printStackTrace()
+                                        bindPlain()
+                                    }
+                                } else {
+                                    bindPlain()
+                                }
+                            } catch (e: Exception) {
+                                e.printStackTrace()
+                                bindPlain()
+                            }
+                        }, ContextCompat.getMainExecutor(context))
+                    } else {
+                        bindPlain()
                     }
                 } catch (exc: Exception) {
                     exc.printStackTrace()
@@ -373,11 +451,49 @@ fun CameraAppScreen(
                                             cam.cameraControl.startFocusAndMetering(
                                                 FocusMeteringAction.Builder(point).build()
                                             )
+                                            showExposure = true
+                                            exposureTouchStamp = System.currentTimeMillis()
                                         } catch (_: Exception) {}
                                     }
                                 }
                             }
                     )
+
+                    // Brightness: appears after tapping the picture, fades away after a few seconds
+                    val exposureState = cameraInstance?.cameraInfo?.exposureState
+                    if (showExposure && exposureState != null && exposureState.isExposureCompensationSupported) {
+                        val range = exposureState.exposureCompensationRange
+                        if (range.upper > range.lower) {
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(start = 28.dp, end = 28.dp, bottom = 16.dp)
+                                    .clip(RoundedCornerShape(26.dp))
+                                    .background(Color.Black.copy(alpha = 0.55f))
+                                    .padding(horizontal = 14.dp)
+                                    .testTag("camera_exposure_slider"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.WbSunny, contentDescription = "Darker", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
+                                androidx.compose.material3.Slider(
+                                    value = exposureIndex.toFloat(),
+                                    onValueChange = {
+                                        exposureIndex = it.toInt().coerceIn(range.lower, range.upper)
+                                        exposureTouchStamp = System.currentTimeMillis()
+                                    },
+                                    valueRange = range.lower.toFloat()..range.upper.toFloat(),
+                                    steps = (range.upper - range.lower - 1).coerceAtLeast(0),
+                                    colors = androidx.compose.material3.SliderDefaults.colors(
+                                        thumbColor = CameraYellow,
+                                        activeTrackColor = CameraYellow,
+                                        inactiveTrackColor = Color.White.copy(alpha = 0.3f)
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(Icons.Filled.WbSunny, contentDescription = "Brighter", tint = Color.White, modifier = Modifier.size(24.dp))
+                            }
+                        }
+                    }
                 }
             } else {
                 Column(
@@ -428,6 +544,19 @@ fun CameraAppScreen(
                     imageVector = if (flashOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
                     contentDescription = if (flashOn) "Flash on" else "Flash off",
                     tint = if (flashOn) CameraYellow else Color.White
+                )
+            }
+            if (enhanceAvailable) {
+                Text(
+                    text = "HDR",
+                    fontSize = 13.sp,
+                    color = if (enhanceOn) Color.Black else Color.White,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (enhanceOn) CameraYellow else Color.White.copy(alpha = 0.14f))
+                        .clickable { enhanceOn = !enhanceOn }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .testTag("camera_hdr_toggle")
                 )
             }
             Spacer(modifier = Modifier.weight(1f))

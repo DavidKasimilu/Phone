@@ -235,9 +235,9 @@ fun AppDrawerModal(
                         .testTag("app_drawer_modal")
                 ) {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
+                        columns = GridCells.Fixed(4),
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -282,7 +282,7 @@ private fun DrawerTile(entry: DrawerEntry, onDismiss: () -> Unit) {
             .testTag("drawer_tile_${entry.key}")
     ) {
         Box(contentAlignment = Alignment.TopEnd) {
-            entry.icon(54.dp)
+            entry.icon(50.dp)
             if (entry.badge > 0) {
                 Badge(modifier = Modifier.offset(x = 6.dp, y = (-4).dp)) {
                     Text(if (entry.badge > 99) "99+" else entry.badge.toString(), fontSize = 10.sp)
@@ -292,7 +292,7 @@ private fun DrawerTile(entry: DrawerEntry, onDismiss: () -> Unit) {
         Text(
             text = entry.label,
             color = Color(0xFFEDEDED),
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,

@@ -318,7 +318,7 @@ private object WaCallHolder {
  * Makes the WebView present itself as desktop Chrome on Windows in the places a page can look:
  * User-Agent client hints (navigator.userAgentData) and the X-Requested-With header that marks WebViews.
  */
-private fun applyDesktopIdentity(settings: WebSettings, context: Context) {
+internal fun applyBrowserIdentity(settings: WebSettings, context: Context, desktop: Boolean = true) {
     try {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
             val major = chromeMajor(context)
@@ -328,16 +328,27 @@ private fun applyDesktopIdentity(settings: WebSettings, context: Context) {
                 UserAgentMetadata.BrandVersion.Builder().setBrand("Google Chrome").setMajorVersion(major).setFullVersion(full).build(),
                 UserAgentMetadata.BrandVersion.Builder().setBrand("Not_A Brand").setMajorVersion("24").setFullVersion("24.0.0.0").build()
             )
-            val meta = UserAgentMetadata.Builder()
-                .setBrandVersionList(brands)
-                .setFullVersion(full)
-                .setPlatform("Windows")
-                .setPlatformVersion("10.0.0")
-                .setArchitecture("x86")
-                .setBitness(64)
-                .setModel("")
-                .setMobile(false)
-                .build()
+            val meta = if (desktop) {
+                UserAgentMetadata.Builder()
+                    .setBrandVersionList(brands)
+                    .setFullVersion(full)
+                    .setPlatform("Windows")
+                    .setPlatformVersion("10.0.0")
+                    .setArchitecture("x86")
+                    .setBitness(64)
+                    .setModel("")
+                    .setMobile(false)
+                    .build()
+            } else {
+                UserAgentMetadata.Builder()
+                    .setBrandVersionList(brands)
+                    .setFullVersion(full)
+                    .setPlatform("Android")
+                    .setPlatformVersion("14.0.0")
+                    .setModel("Pixel 8 Pro")
+                    .setMobile(true)
+                    .build()
+            }
             WebSettingsCompat.setUserAgentMetadata(settings, meta)
         }
     } catch (_: Throwable) {
@@ -580,7 +591,7 @@ private fun SocialWebHost(
             setSupportMultipleWindows(false)
             userAgentString = desktopUserAgent(ctx)
         }
-        applyDesktopIdentity(pop.settings, ctx)
+        applyBrowserIdentity(pop.settings, ctx)
         CookieManager.getInstance().setAcceptThirdPartyCookies(pop, true)
         if (documentStartScripts) {
             try {
@@ -864,7 +875,7 @@ private fun SocialWebHost(
                                 setGeolocationEnabled(false)
                                 userAgentString = if (isWhatsApp) desktopUserAgent(ctx) else mobileUserAgent(ctx)
                             }
-                            if (isWhatsApp) applyDesktopIdentity(settings, ctx)
+                            if (isWhatsApp) applyBrowserIdentity(settings, ctx)
 
                             CookieManager.getInstance().setAcceptCookie(true)
                             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)

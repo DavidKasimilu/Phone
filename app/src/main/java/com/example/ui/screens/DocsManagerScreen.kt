@@ -159,7 +159,6 @@ fun DocsManagerScreen(
     }
 
     var showDrawer by remember { mutableStateOf(false) }
-    var gridMode by remember { mutableStateOf(true) }
     BackHandler(enabled = showDrawer) { showDrawer = false }
 
     val dateSdf = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
@@ -221,16 +220,6 @@ fun DocsManagerScreen(
                         Icon(Icons.Filled.Clear, contentDescription = "Clear search", tint = Color(0xFFE2E2E2))
                     }
                 }
-                IconButton(
-                    onClick = {
-                        hasFullStorageAccess = DocumentRepository.hasAllFilesPermission(context)
-                        hasReadPermission = DocumentRepository.hasReadStoragePermission(context)
-                        onRefresh()
-                    },
-                    modifier = Modifier.testTag("docs_refresh_button")
-                ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Scan device folders", tint = Color(0xFFE2E2E2))
-                }
             }
 
             AnimatedVisibility(visible = !hasFullStorageAccess) {
@@ -267,58 +256,14 @@ fun DocsManagerScreen(
                 }
             }
 
-            // Sort label + list/grid toggle
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFF2A2A2A))
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = (selectedFolder?.folderName ?: "Recent") + " \u2022 Date modified",
-                        color = Color(0xFFE2E2E2),
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Icon(
-                        imageVector = Icons.Filled.ArrowDropDown,
-                        contentDescription = null,
-                        tint = Color(0xFFE2E2E2),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFF2A2A2A))
-                ) {
-                    IconButton(
-                        onClick = { gridMode = false },
-                        modifier = Modifier
-                            .size(44.dp)
-                            .background(if (!gridMode) Color(0xFF474747) else Color.Transparent)
-                    ) {
-                        Icon(Icons.Filled.ViewList, contentDescription = "List view", tint = Color(0xFFE2E2E2))
-                    }
-                    IconButton(
-                        onClick = { gridMode = true },
-                        modifier = Modifier
-                            .size(44.dp)
-                            .background(if (gridMode) Color(0xFF474747) else Color.Transparent)
-                    ) {
-                        Icon(Icons.Filled.GridView, contentDescription = "Grid view", tint = Color(0xFFE2E2E2))
-                    }
-                }
-            }
+            Text(
+                text = selectedFolder?.folderName ?: "Recent",
+                color = Color(0xFFC6C6C6),
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+            )
 
             if (isLoading && folders.isEmpty()) {
                 Box(
@@ -340,30 +285,6 @@ fun DocsManagerScreen(
                     title = "No matching documents",
                     subtitle = "Change the format filter, clear your search, or tap Refresh to rescan your device folders."
                 )
-            } else if (gridMode) {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 170.dp),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("docs_files_list")
-                ) {
-                    items(items = visibleDocs, key = { it.id }) { docItem ->
-                        DocGridCard(
-                            item = docItem,
-                            dateSdf = dateSdf,
-                            onOpen = { selectedDocument = docItem },
-                            onShowFolder = {
-                                folders.find { it.folderName == docItem.folderName }?.let {
-                                    selectedFolderPath = it.folderPath
-                                    searchQuery = ""
-                                }
-                            }
-                        )
-                    }
-                }
             } else {
                 LazyColumn(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),

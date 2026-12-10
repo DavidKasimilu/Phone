@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.data.GoogleAccount
 import com.example.data.PageDownloads
 import android.Manifest
 import android.annotation.SuppressLint
@@ -64,6 +65,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -244,6 +246,13 @@ fun BrowserScreen(
     var pendingPermission by remember { mutableStateOf<PermissionRequest?>(null) }
     var scrollAccum by remember { mutableIntStateOf(0) }
 
+    // Google account: signing in happens on Google's own page; the cookies make the whole browser signed in
+    var googleSignedIn by remember { mutableStateOf(GoogleAccount.isSignedIn()) }
+    var googleName by remember { mutableStateOf(GoogleAccount.savedName(context)) }
+    var googleEmail by remember { mutableStateOf(GoogleAccount.savedEmail(context)) }
+    var showProfile by remember { mutableStateOf(false) }
+    LaunchedEffect(activeTab.url) { googleSignedIn = GoogleAccount.isSignedIn() }
+
     val transfers by DownloadTracker.items.collectAsState()
     val activeTransfers = transfers.filter {
         it.state == TransferState.RUNNING || it.state == TransferState.QUEUED || it.state == TransferState.PAUSED
@@ -387,6 +396,16 @@ fun BrowserScreen(
                 if (isNewTabUrl(activeTab.url)) {
                     BrowserStartPage(
                         history = history,
+                        signedIn = googleSignedIn,
+                        profileName = googleName,
+                        onProfileClick = {
+                            if (googleSignedIn) {
+                                showProfile = true
+                            } else {
+                                liveUrl = GoogleAccount.SIGN_IN_URL
+                                latestOnUrl(GoogleAccount.SIGN_IN_URL, "Sign in")
+                            }
+                        },
                         onGo = { typed ->
                             val target = normalizeBrowserInput(typed)
                             if (!isNewTabUrl(target)) {
@@ -431,6 +450,7 @@ fun BrowserScreen(
                                     wv.settings.userAgentString =
                                         if (activeTab.isDesktopMode) desktopUserAgent(ctx) else mobileUserAgent(ctx)
                                     BrowserWebViewPool.setAppliedDesktop(tabId, activeTab.isDesktopMode)
+                                    applyBrowserIdentity(wv.settings, ctx, activeTab.isDesktopMode)
                                     wv.loadUrl(activeTab.url)
                                 }
 
@@ -495,6 +515,26 @@ fun BrowserScreen(
                                             latestOnUrl(url, view?.title.orEmpty())
                                         }
                                         latestOnNav(view?.canGoBack() == true, view?.canGoForward() == true)
+
+                                        val host = try { Uri.parse(url ?: "").host.orEmpty() } catch (_: Exception) { "" }
+                                        if (host.endsWith("google.com")) {
+                                            googleSignedIn = GoogleAccount.isSignedIn()
+                                            if (googleSignedIn) {
+                                                view?.evaluateJavascript(
+                                                    "(function(){var a=document.querySelector('a[aria-label^=\"Google Account\"]');return a?(a.getAttribute('aria-label')||''):'';})()"
+                                                ) { raw ->
+                                                    val label = try {
+                                                        org.json.JSONTokener(raw ?: "").nextValue() as? String
+                                                    } catch (_: Exception) {
+                                                        null
+                                                    }
+                                                    if (!label.isNullOrBlank() && GoogleAccount.saveFromLabel(ctx, label)) {
+                                                        googleName = GoogleAccount.savedName(ctx)
+                                                        googleEmail = GoogleAccount.savedEmail(ctx)
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
 
                                     override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
@@ -642,6 +682,7 @@ fun BrowserScreen(
                                     BrowserWebViewPool.setAppliedDesktop(tabId, activeTab.isDesktopMode)
                                     wv.settings.userAgentString =
                                         if (activeTab.isDesktopMode) desktopUserAgent(wv.context) else mobileUserAgent(wv.context)
+                                    applyBrowserIdentity(wv.settings, wv.context, activeTab.isDesktopMode)
                                     wv.reload()
                                 }
                             }
@@ -712,6 +753,30 @@ fun BrowserScreen(
                     )
                 }
             }
+        }
+
+        if (showProfile) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showProfile = false },
+                title = { Text(googleName ?: "Google account") },
+                text = { Text(googleEmail ?: "You're signed in to Google in this browser.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showProfile = false
+                        liveUrl = GoogleAccount.ACCOUNT_URL
+                        latestOnUrl(GoogleAccount.ACCOUNT_URL, "Google Account")
+                    }) { Text("Manage account") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        showProfile = false
+                        GoogleAccount.signOut(context)
+                        googleSignedIn = false
+                        googleName = null
+                        googleEmail = null
+                    }) { Text("Sign out") }
+                }
+            )
         }
 
         if (showTabSwitcher) {
@@ -927,11 +992,18 @@ private fun BrowserBar(
 // ---------------------------------------------------------------------------------------------
 
 @Composable
-private fun BrowserStartPage(history: List<BrowserHistoryItem>, onGo: (String) -> Unit) {
+private fun BrowserStartPage(
+    history: List<BrowserHistoryItem>,
+    signedIn: Boolean,
+    profileName: String?,
+    onProfileClick: () -> Unit,
+    onGo: (String) -> Unit
+) {
     var query by remember { mutableStateOf("") }
     val recent = remember(history) {
         history.distinctBy { hostLabel(it.url) }.take(6)
     }
+    Box(modifier = Modifier.fillMaxSize().background(PageColor)) {
     Column(
         modifier = Modifier.fillMaxSize().background(PageColor).padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -977,6 +1049,31 @@ private fun BrowserStartPage(history: List<BrowserHistoryItem>, onGo: (String) -
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { onGo(item.url) }
                         .padding(horizontal = 12.dp, vertical = 10.dp)
+                )
+            }
+        }
+    }
+        // Profile circle: tap to sign in to Google, or to see / leave the signed-in account
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 14.dp, end = 16.dp)
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(if (signedIn) Color(0xFF1A73E8) else PillColor)
+                .clickable(onClick = onProfileClick)
+                .testTag("browser_profile_circle"),
+            contentAlignment = Alignment.Center
+        ) {
+            val initial = profileName?.trim()?.firstOrNull()?.uppercaseChar()
+            if (signedIn && initial != null) {
+                Text(initial.toString(), color = Color.White, fontSize = 18.sp)
+            } else {
+                Icon(
+                    Icons.Filled.Person,
+                    contentDescription = if (signedIn) "Google account" else "Sign in to Google",
+                    tint = if (signedIn) Color.White else Color(0xFFB0B0B0),
+                    modifier = Modifier.size(24.dp)
                 )
             }
         }

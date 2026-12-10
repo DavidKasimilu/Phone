@@ -228,7 +228,6 @@ fun GalleryScreen(
     Box(modifier = modifier.fillMaxSize().background(Color(0xFF131313)).testTag("gallery_screen")) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Google Photos style top row: status pill, create (+), refresh, profile
-            var showPlusMenu by remember { mutableStateOf(false) }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -243,12 +242,6 @@ fun GalleryScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.CloudDone,
-                        contentDescription = null,
-                        tint = Color(0xFFE2E2E2),
-                        modifier = Modifier.size(22.dp)
-                    )
                     Text(
                         text = "${photosCount + videosCount} items",
                         fontSize = 15.sp,
@@ -256,84 +249,6 @@ fun GalleryScreen(
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
-
-                Box {
-                    IconButton(
-                        onClick = { showPlusMenu = true },
-                        modifier = Modifier.testTag("gallery_create_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = "Create",
-                            tint = Color(0xFFE2E2E2),
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-                    if (!hasVideoPermission) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 8.dp, end = 8.dp)
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFFF6B6B))
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = showPlusMenu,
-                        onDismissRequest = { showPlusMenu = false },
-                        shape = RoundedCornerShape(24.dp),
-                        containerColor = Color(0xFF2A2A2A)
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Take photo") },
-                            onClick = {
-                                showPlusMenu = false
-                                onOpenBuiltInCamera()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Import photo") },
-                            onClick = {
-                                showPlusMenu = false
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                            modifier = Modifier.testTag("import_photo_btn")
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Import video") },
-                            onClick = {
-                                showPlusMenu = false
-                                videoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                                )
-                            },
-                            modifier = Modifier.testTag("import_video_btn")
-                        )
-                        if (!hasVideoPermission) {
-                            DropdownMenuItem(
-                                text = { Text("Allow access to photos & videos") },
-                                onClick = {
-                                    showPlusMenu = false
-                                    requestVideoPermissions()
-                                },
-                                modifier = Modifier.testTag("grant_media_perm_btn")
-                            )
-                        }
-                        if (hasDemoItems && onDeleteDemoMedia != null) {
-                            DropdownMenuItem(
-                                text = { Text("Delete demo media", color = Color(0xFFFF6B6B)) },
-                                onClick = {
-                                    showPlusMenu = false
-                                    onDeleteDemoMedia()
-                                },
-                                modifier = Modifier.testTag("delete_demo_media_btn")
-                            )
-                        }
-                    }
-                }
 
                 IconButton(
                     onClick = {
@@ -356,10 +271,9 @@ fun GalleryScreen(
                 Box(
                     modifier = Modifier
                         .padding(start = 6.dp)
-                        .size(46.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
                         .background(Color(0xFF2A2A2A))
-                        .border(3.dp, Color(0xFF4C8DFF), CircleShape)
                         .then(
                             if (onClose != null) Modifier.clickable(onClick = onClose) else Modifier
                         )
@@ -370,7 +284,7 @@ fun GalleryScreen(
                         imageVector = if (onClose != null) Icons.Filled.Close else Icons.Filled.Person,
                         contentDescription = if (onClose != null) "Close Media" else "Profile",
                         tint = Color(0xFFE2E2E2),
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -626,8 +540,7 @@ fun GalleryScreen(
                             onPage = {
                                 galleryPage = it
                                 openedFolder = null
-                            },
-                            onCreate = onOpenBuiltInCamera
+                            }
                         )
                     }
                 }
@@ -736,29 +649,7 @@ fun GalleryScreen(
             )
         }
 
-        // Floating Action Buttons
-        if (selectedVideoItem == null && selectedImageItem == null) {
-            when (currentTab) {
-                GalleryTab.VIDEOS -> {
-                    ExtendedFloatingActionButton(
-                        onClick = {
-                            videoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                            )
-                        },
-                        icon = { Icon(Icons.Filled.VideoCall, contentDescription = null) },
-                        text = { Text("Add Video") },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 16.dp, bottom = 16.dp)
-                            .testTag("add_video_fab")
-                    )
-                }
-                GalleryTab.IMAGES -> {
-                    // No camera FAB
-                }
-            }
-        }
+
     }
 }
 
@@ -1318,12 +1209,11 @@ private fun CollectionTile(
     }
 }
 
-/** Floating-style pill navigation: Photos | Collections | Create (opens the camera). */
+/** Floating-style pill navigation: Photos | Collections. */
 @Composable
 private fun GalleryBottomPill(
     page: GalleryPage,
-    onPage: (GalleryPage) -> Unit,
-    onCreate: () -> Unit
+    onPage: (GalleryPage) -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -1360,15 +1250,6 @@ private fun GalleryBottomPill(
                     Text(text = label, fontSize = 16.sp, color = Color(0xFFE2E2E2))
                 }
             }
-            Text(
-                text = "Create",
-                fontSize = 16.sp,
-                color = Color(0xFFE2E2E2),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(30.dp))
-                    .clickable(onClick = onCreate)
-                    .padding(horizontal = 18.dp, vertical = 12.dp)
-            )
         }
     }
 }

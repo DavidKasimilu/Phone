@@ -81,6 +81,8 @@ fun BrowserHubScreen(
     onLaunchClone: (String) -> Unit,
     onCloseCloneWorkspace: () -> Unit,
     onMinimizeCloneWorkspace: () -> Unit = {},
+    /** Called after an app is closed or minimized: go back to the home screen, not the clone space. */
+    onExitToHome: () -> Unit = {},
     onOpenAddClone: () -> Unit,
     onCloseAddClone: () -> Unit,
     onCreateClone: (packageName: String, appName: String, displayName: String, badgeTag: String, badgeColorHex: String) -> Unit,
@@ -127,24 +129,24 @@ fun BrowserHubScreen(
         when (socialKindOf(activeSpaceInstance)) {
             SocialKind.WHATSAPP -> WhatsAppScreen(
                 instance = activeSpaceInstance,
-                onMinimize = onMinimizeCloneWorkspace,
-                onClose = onCloseCloneWorkspace,
+                onMinimize = { onMinimizeCloneWorkspace(); onExitToHome() },
+                onClose = { onCloseCloneWorkspace(); onExitToHome() },
                 onUrlChanged = urlChanged,
                 onOpenInBrowser = openInBrowser,
                 modifier = modifier
             )
             SocialKind.INSTAGRAM -> InstagramScreen(
                 instance = activeSpaceInstance,
-                onMinimize = onMinimizeCloneWorkspace,
-                onClose = onCloseCloneWorkspace,
+                onMinimize = { onMinimizeCloneWorkspace(); onExitToHome() },
+                onClose = { onCloseCloneWorkspace(); onExitToHome() },
                 onUrlChanged = urlChanged,
                 onOpenInBrowser = openInBrowser,
                 modifier = modifier
             )
             null -> CloneWorkspaceScreen(
                 instance = activeSpaceInstance,
-                onCloseWorkspace = onCloseCloneWorkspace,
-                onMinimizeWorkspace = onMinimizeCloneWorkspace,
+                onCloseWorkspace = { onCloseCloneWorkspace(); onExitToHome() },
+                onMinimizeWorkspace = { onMinimizeCloneWorkspace(); onExitToHome() },
                 onUrlChanged = urlChanged,
                 onToggleDesktopMode = { onToggleDesktopMode(activeSpaceInstance.instanceId) },
                 onOpenInBrowser = openInBrowser,

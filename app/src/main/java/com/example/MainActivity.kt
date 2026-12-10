@@ -907,6 +907,7 @@ fun XenoApp(
                                         onLaunchClone = { viewModel.launchCloneWorkspace(it) },
                                         onCloseCloneWorkspace = { viewModel.closeCloneWorkspace() },
                                         onMinimizeCloneWorkspace = { viewModel.minimizeCloneWorkspace() },
+                                        onExitToHome = { viewModel.selectTab(XenoTab.CALLS) },
                                         onOpenAddClone = { viewModel.openAddCloneDialog() },
                                         onCloseAddClone = { viewModel.closeAddCloneDialog() },
                                         onCreateClone = { pkg, appName, name, badgeTag, badgeColorHex ->

@@ -1376,6 +1376,16 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun launchCloneWorkspace(instanceId: String) {
+        // Apps picked from the phone's installed apps (no web address) open as floating windows
+        val picked = _uiState.value.spaceClones.firstOrNull { it.instanceId == instanceId }
+        if (picked != null && picked.targetUrl.isBlank() && picked.packageName.isNotBlank()) {
+            com.example.data.FloatingAppLauncher.launch(
+                getApplication(),
+                picked.packageName,
+                picked.displayName.ifBlank { picked.originalName }
+            )
+            return
+        }
         val dock = _uiState.value.activeSpaceDock.toMutableList()
         if (!dock.contains(instanceId)) {
             dock.add(instanceId)

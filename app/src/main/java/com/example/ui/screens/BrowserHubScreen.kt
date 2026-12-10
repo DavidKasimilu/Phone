@@ -186,6 +186,10 @@ fun BrowserHubScreen(
                             filesStartPath = null
                             showFiles = true
                         },
+                        onOpenDownloadedFile = { folder ->
+                            filesStartPath = folder
+                            showFiles = true
+                        },
                         isBrowserFullscreenVideo = isBrowserFullscreenVideo,
                         onSetBrowserFullscreenVideo = onSetBrowserFullscreenVideo
                     )

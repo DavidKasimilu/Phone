@@ -405,6 +405,7 @@ fun FileManagerScreen(
                         val selected = file.absolutePath in selection
                         Row(
                             modifier = Modifier
+                                .animateItem()
                                 .fillMaxWidth()
                                 .background(if (selected) Color(0xFF263447) else Color.Transparent)
                                 .combinedClickable(
@@ -597,10 +598,12 @@ fun DownloadsScreen(
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(items, key = { it.id }) { item ->
+                  Box(Modifier.animateItem()) {
                     DownloadRow(item, context, onShowInFiles) { file ->
                         if (file.extension.equals("apk", true)) openFile(context, file)
                         else viewerTargetFor(context, file, listOf(file))?.let { viewer = it }
                     }
+                  }
                 }
             }
         }

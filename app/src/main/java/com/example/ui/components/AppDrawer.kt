@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.ui.graphics.graphicsLayer
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -128,10 +129,12 @@ fun AppDrawerFab(
             animX.snapTo(animX.value.coerceIn(marginPx, maxX))
         }
 
+        val fabPress = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
                 .offset { IntOffset(animX.value.roundToInt(), y.roundToInt()) }
                 .size(56.dp)
+                .pressScale(fabPress, 0.88f)
                 .alpha(if (dragging) 1f else 0.92f)
                 .shadow(8.dp, CircleShape)
                 .clip(CircleShape)
@@ -157,7 +160,7 @@ fun AppDrawerFab(
                     )
                 }
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = fabPress,
                     indication = null,
                     onClick = onClick
                 )
@@ -207,7 +210,10 @@ fun AppDrawerModal(
 
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.86f, animationSpec = tween(180)),
+            enter = fadeIn(tween(150)) + scaleIn(
+                initialScale = 0.88f,
+                animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 380f)
+            ),
             exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.9f, animationSpec = tween(110)),
             modifier = Modifier.align(Alignment.Center)
         ) {
@@ -257,7 +263,11 @@ fun AppDrawerModal(
                                 }
                             }
                             items(section.entries, key = { "${section.title}_${it.key}" }) { entry ->
-                                DrawerTile(entry = entry, onDismiss = onDismiss)
+                                DrawerTile(
+                                    entry = entry,
+                                    index = section.entries.indexOf(entry),
+                                    onDismiss = onDismiss
+                                )
                             }
                         }
                     }
@@ -268,13 +278,30 @@ fun AppDrawerModal(
 }
 
 @Composable
-private fun DrawerTile(entry: DrawerEntry, onDismiss: () -> Unit) {
+private fun DrawerTile(entry: DrawerEntry, index: Int, onDismiss: () -> Unit) {
+    // Tiles settle in one after another when the drawer opens
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay((index.coerceAtMost(12) * 14L))
+        shown = true
+    }
+    val appear by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = tween(180),
+        label = "tile_appear"
+    )
+    val press = remember { MutableInteractionSource() }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                alpha = appear
+                translationY = (1f - appear) * 14f
+            }
+            .pressScale(press)
             .clip(RoundedCornerShape(16.dp))
-            .clickable {
+            .clickable(interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current) {
                 onDismiss()
                 entry.onClick()
             }

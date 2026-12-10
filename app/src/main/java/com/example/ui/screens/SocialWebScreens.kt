@@ -121,8 +121,12 @@ private fun chromeMajor(context: Context): String {
     return (found ?: "131").also { socialChromeMajor = it }
 }
 
+/** This phone's real model name (e.g. "SM-S918B"), without characters that could break the UA string. */
+internal fun deviceModelForUserAgent(): String =
+    android.os.Build.MODEL.replace(Regex("[^A-Za-z0-9 ._-]"), "").trim().ifBlank { "Android" }
+
 internal fun mobileUserAgent(context: Context): String =
-    "Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) " +
+    "Mozilla/5.0 (Linux; Android ${android.os.Build.VERSION.RELEASE}; ${deviceModelForUserAgent()}) AppleWebKit/537.36 (KHTML, like Gecko) " +
         "Chrome/${chromeMajor(context)}.0.0.0 Mobile Safari/537.36"
 
 // WhatsApp Web only serves its real app to a current desktop Chrome
@@ -344,8 +348,8 @@ internal fun applyBrowserIdentity(settings: WebSettings, context: Context, deskt
                     .setBrandVersionList(brands)
                     .setFullVersion(full)
                     .setPlatform("Android")
-                    .setPlatformVersion("14.0.0")
-                    .setModel("Pixel 8 Pro")
+                    .setPlatformVersion(android.os.Build.VERSION.RELEASE.let { if (it.contains('.')) it else "$it.0.0" })
+                    .setModel(deviceModelForUserAgent())
                     .setMobile(true)
                     .build()
             }

@@ -33,6 +33,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,6 +51,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -113,6 +119,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.example.data.DownloadTracker
+import com.example.data.TransferItem
 import com.example.data.TransferState
 import com.example.data.models.BrowserHistoryItem
 import com.example.data.models.WebTab
@@ -215,6 +222,8 @@ fun BrowserScreen(
     onClearHistory: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenFiles: () -> Unit,
+    /** Opens the file manager in this folder (null = the Downloads folder). */
+    onOpenDownloadedFile: (String?) -> Unit = {},
     isBrowserFullscreenVideo: Boolean = false,
     onSetBrowserFullscreenVideo: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -242,6 +251,9 @@ fun BrowserScreen(
     var liveUrl by remember(tabId) { mutableStateOf(activeTab.url) }
     var loadError by remember(tabId) { mutableStateOf<String?>(null) }
     var barVisible by remember { mutableStateOf(true) }
+    // First content on screen? Until then a calm placeholder shows instead of a blank white page
+    var contentVisible by remember(tabId) { mutableStateOf(BrowserWebViewPool.hasContent(tabId)) }
+    LaunchedEffect(tabId) { barVisible = true }
     var editing by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var customView by remember { mutableStateOf<View?>(null) }
@@ -263,6 +275,30 @@ fun BrowserScreen(
     }
 
     LaunchedEffect(Unit) { DownloadTracker.refresh(context) }
+
+    // "Download complete" banner: only for downloads that finish while you are here
+    val initialDone = remember { DownloadTracker.items.value.filter { it.state == TransferState.DONE }.map { it.id }.toSet() }
+    var seenRunning by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var notifiedIds by remember { mutableStateOf(initialDone) }
+    var finishedBanner by remember { mutableStateOf<TransferItem?>(null) }
+    LaunchedEffect(transfers) {
+        seenRunning = seenRunning + transfers
+            .filter { it.state == TransferState.RUNNING || it.state == TransferState.QUEUED || it.state == TransferState.PAUSED }
+            .map { it.id }
+        val fresh = transfers.firstOrNull {
+            it.state == TransferState.DONE && it.id !in notifiedIds && (it.id in seenRunning || (it.id < 0 && it.id !in initialDone))
+        }
+        if (fresh != null) {
+            notifiedIds = notifiedIds + fresh.id
+            finishedBanner = fresh
+        }
+    }
+    LaunchedEffect(finishedBanner) {
+        if (finishedBanner != null) {
+            kotlinx.coroutines.delay(7000)
+            finishedBanner = null
+        }
+    }
 
     fun osGranted(permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -339,11 +375,12 @@ fun BrowserScreen(
         modifier = modifier
             .fillMaxSize()
             .background(PageColor)
+            .imePadding()
             .testTag("browser_screen")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             AnimatedVisibility(
-                visible = barVisible || editing || isNewTabUrl(activeTab.url),
+                visible = barVisible || editing || isNewTabUrl(activeTab.url) || progress < 100 || loadError != null,
                 enter = expandVertically(),
                 exit = shrinkVertically()
             ) {
@@ -382,6 +419,7 @@ fun BrowserScreen(
                         onFiles = onOpenFiles,
                         onHistory = { onSetShowHistoryDialog(true) },
                         onToggleDesktop = onToggleTabDesktopMode,
+                        homeMode = isNewTabUrl(activeTab.url),
                         canAddShortcut = !isNewTabUrl(activeTab.url) && liveUrl.startsWith("http"),
                         shortcutSaved = BrowserShortcuts.isSaved(shortcuts, liveUrl),
                         onAddShortcut = {
@@ -404,6 +442,27 @@ fun BrowserScreen(
                         )
                     } else {
                         Spacer(Modifier.height(2.dp))
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = finishedBanner != null,
+                enter = expandVertically() + fadeIn(tween(160)),
+                exit = shrinkVertically() + fadeOut(tween(140))
+            ) {
+                finishedBanner?.let { done ->
+                    androidx.compose.runtime.key(done.id) {
+                        DownloadDoneBanner(
+                            item = done,
+                            onOpen = {
+                                finishedBanner = null
+                                val folder = done.localPath?.let { java.io.File(it).parent }
+                                    ?: android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).absolutePath
+                                onOpenDownloadedFile(folder)
+                            },
+                            onDismiss = { finishedBanner = null }
+                        )
                     }
                 }
             }
@@ -522,8 +581,13 @@ fun BrowserScreen(
                                         latestOnLoading(true, 5)
                                     }
 
+                                    override fun onPageCommitVisible(view: WebView?, url: String?) {
+                                        if (currentTabId == tabId) contentVisible = true
+                                    }
+
                                     override fun onPageFinished(view: WebView?, url: String?) {
                                         if (currentTabId != tabId) return
+                                        contentVisible = true
                                         progress = 100
                                         latestOnLoading(false, 100)
                                         try {
@@ -710,6 +774,26 @@ fun BrowserScreen(
                         )
                     }
 
+                    AnimatedVisibility(
+                        visible = !contentVisible && loadError == null,
+                        enter = fadeIn(tween(120)),
+                        exit = fadeOut(tween(220))
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().background(PageColor),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                modifier = Modifier.size(28.dp),
+                                strokeWidth = 2.dp,
+                                color = Color(0xFF8AB4F8)
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            Text(hostLabel(liveUrl), color = Color(0xFF9A9A9F), fontSize = 13.sp)
+                        }
+                    }
+
                     loadError?.let { message ->
                         Column(
                             modifier = Modifier.fillMaxSize().background(PageColor).padding(32.dp),
@@ -800,7 +884,11 @@ fun BrowserScreen(
             )
         }
 
-        if (showTabSwitcher) {
+        AnimatedVisibility(
+            visible = showTabSwitcher,
+            enter = fadeIn(tween(150)) + slideInVertically(tween(200)) { it / 14 },
+            exit = fadeOut(tween(110))
+        ) {
             TabSwitcher(
                 tabs = tabs,
                 activeTabId = tabId,
@@ -817,7 +905,11 @@ fun BrowserScreen(
             )
         }
 
-        if (showHistoryDialog) {
+        AnimatedVisibility(
+            visible = showHistoryDialog,
+            enter = fadeIn(tween(150)) + slideInVertically(tween(200)) { it / 14 },
+            exit = fadeOut(tween(110))
+        ) {
             HistoryPanel(
                 history = history,
                 onOpen = { url ->
@@ -868,6 +960,7 @@ private fun BrowserBar(
     onFiles: () -> Unit,
     onHistory: () -> Unit,
     onToggleDesktop: () -> Unit,
+    homeMode: Boolean,
     canAddShortcut: Boolean,
     shortcutSaved: Boolean,
     onAddShortcut: () -> Unit
@@ -893,7 +986,13 @@ private fun BrowserBar(
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        if (homeMode) {
+            // Home screen: no address bar, just a quick new-tab button, the tab count and the menu
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onNewTab) {
+                Icon(Icons.Filled.Add, "New tab", tint = Color.White)
+            }
+        } else Row(
             modifier = Modifier
                 .weight(1f)
                 .height(38.dp)
@@ -1148,8 +1247,8 @@ private fun BrowserStartPage(
         // Profile circle: tap to sign in to Google, or to see / leave the signed-in account
         Box(
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 14.dp, end = 16.dp)
+                .align(Alignment.TopStart)
+                .padding(top = 6.dp, start = 16.dp)
                 .size(40.dp)
                 .clip(CircleShape)
                 .background(if (signedIn) Color(0xFF1A73E8) else PillColor)
@@ -1267,6 +1366,7 @@ private fun TabSwitcher(
                 val isActive = tab.id == activeTabId
                 Row(
                     modifier = Modifier
+                        .animateItem()
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (isActive) Color(0xFF2A3A55) else Color(0xFF232325))
@@ -1356,6 +1456,46 @@ private fun HistoryPanel(
                     }
                 }
             }
+        }
+    }
+}
+
+
+/** Slides in under the address bar when a download finishes. Swipe it away, or tap Open. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun DownloadDoneBanner(item: TransferItem, onOpen: () -> Unit, onDismiss: () -> Unit) {
+    val state = androidx.compose.material3.rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value != androidx.compose.material3.SwipeToDismissBoxValue.Settled) {
+                onDismiss()
+                true
+            } else {
+                false
+            }
+        }
+    )
+    androidx.compose.material3.SwipeToDismissBox(
+        state = state,
+        backgroundContent = {},
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF2C2C2E))
+                .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                .testTag("download_done_banner"),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.Download, contentDescription = null, tint = Color(0xFF8AB4F8), modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Download complete", color = Color(0xFF9A9A9F), fontSize = 12.sp)
+                Text(item.fileName, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            TextButton(onClick = onOpen) { Text("Open") }
         }
     }
 }

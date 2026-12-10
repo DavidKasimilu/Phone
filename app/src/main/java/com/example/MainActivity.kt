@@ -210,6 +210,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         isAppInForeground = true
+        // Back in this app: the floating-app bar has done its job
+        com.example.data.FloatingAppLauncher.dismissBar()
     }
 
     override fun onStop() {
@@ -856,7 +858,12 @@ fun XenoApp(
                                         )
                                         .fillMaxSize()
                                 ) {
-                            when (uiState.currentTab) {
+                            androidx.compose.animation.Crossfade(
+                                targetState = if (uiState.currentTab == XenoTab.CLONE_SPACE) XenoTab.BROWSER else uiState.currentTab,
+                                animationSpec = androidx.compose.animation.core.tween(150),
+                                label = "main_tab"
+                            ) { shownTab ->
+                            when (shownTab) {
                                 XenoTab.CALLS -> {
                                     renderCalls(Modifier.fillMaxSize())
                                 }
@@ -970,6 +977,7 @@ fun XenoApp(
                                     )
                                 }
                             }
+                            }
                                 }
                             }
                         }
@@ -1070,7 +1078,12 @@ fun XenoApp(
             preloadBrandIcons(drawerContext, uiState.spaceClones)
         }
 
-        if (fabVisible) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = fabVisible,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
+            modifier = Modifier.zIndex(20f)
+        ) {
             AppDrawerFab(
                 onClick = {
                     viewModel.setAppAlertsDrawerOpen(false)

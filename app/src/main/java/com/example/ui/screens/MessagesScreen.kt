@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.animateContentSize
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -801,7 +802,7 @@ fun DeviceNotificationsWindow(
                     SwipeableNotificationCard(
                         notification = notif,
                         onDismiss = { onDismissNotification(notif.key) },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().animateItem()
                     )
                 }
                 if (notifications.isNotEmpty()) {
@@ -929,6 +930,7 @@ fun NotificationCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize()
                 .then(
                     if (notification.canOpen) {
                         Modifier.clickable {

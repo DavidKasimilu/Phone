@@ -81,6 +81,9 @@ object VineLaunch {
         boot(cloneId, "newActivity")
         val app = ensureLoaded(cloneId)
         boot(cloneId, if (app == null) "load failed" else "loaded")
+        if (app != null) {
+            boot(cloneId, "files " + app.apks.joinToString(" ") { it.name + ":" + it.length() / 1024 + "k" })
+        }
         if (app == null) return null
         val raw = intent.getStringExtra(X_CLS)?.takeIf { it.isNotEmpty() } ?: app.launcherClass ?: return null
         val cls = app.activityInfo(raw)?.targetActivity ?: raw

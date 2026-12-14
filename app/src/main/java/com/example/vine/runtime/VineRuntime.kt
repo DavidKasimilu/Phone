@@ -1,0 +1,163 @@
+package com.example.vine.runtime
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.content.res.AssetManager
+import android.content.res.Resources
+import android.os.Process
+import android.util.Log
+import com.example.vine.VineClone
+import com.example.vine.VineStore
+import dalvik.system.PathClassLoader
+import org.lsposed.hiddenapibypass.HiddenApiBypass
+import java.io.File
+import java.util.zip.ZipFile
+
+/**
+ * Phase 2 core: turns a stored clone into a running-ready VineApp
+ * (hidden API access, native libs, manifest info, class loader, resources, Context).
+ * Activities arrive in phase 3.
+ */
+object VineRuntime {
+    private const val TAG = "Vine"
+    private var bypassed = false
+    private val loaded = HashMap<String, VineApp>()
+
+    @Synchronized
+    fun get(cloneId: String): VineApp? = loaded[cloneId]
+
+    @Synchronized
+    fun unload(cloneId: String) {
+        loaded.remove(cloneId)
+    }
+
+    @Synchronized
+    private fun openHiddenApis(): String {
+        if (!bypassed) {
+            check(HiddenApiBypass.addHiddenApiExemptions("L")) { "bypass refused" }
+            bypassed = true
+        }
+        return "API ${android.os.Build.VERSION.SDK_INT}"
+    }
+
+    private fun <T> stage(log: (ProbeStep) -> Unit, id: ProbeId, block: () -> Pair<T, String>): T {
+        try {
+            val (value, detail) = block()
+            Log.i(TAG, "$id ok $detail")
+            log(ProbeStep(id, true, detail))
+            return value
+        } catch (t: Throwable) {
+            Log.e(TAG, "$id failed", t)
+            log(ProbeStep(id, false, t.brief()))
+            throw t
+        }
+    }
+
+    /** Loads a clone. [fresh] rebuilds it unless its Application is already running. */
+    fun load(
+        ctx: Context,
+        store: VineStore,
+        clone: VineClone,
+        fresh: Boolean = false,
+        log: (ProbeStep) -> Unit = {},
+    ): VineApp {
+        synchronized(this) {
+            loaded[clone.id]?.let { cached ->
+                if (!fresh || cached.application != null) {
+                    ProbeId.values().filter { it != ProbeId.APP }.forEach { log(ProbeStep(it, true, "cached")) }
+                    return cached
+                }
+            }
+        }
+
+        val host = ctx.applicationContext
+        val pm = host.packageManager
+
+        stage(log, ProbeId.BYPASS) { Unit to openHiddenApis() }
+
+        val apkDir = store.apkDir(clone.id)
+        val apks = (apkDir.listFiles { f -> f.extension == "apk" } ?: emptyArray())
+            .sortedWith(compareBy({ it.name != "base.apk" }, { it.name }))
+        check(apks.isNotEmpty()) { "clone apk missing" }
+
+        val nat = stage(log, ProbeId.LIBS) {
+            val r = VineNative.prepare(store, clone, apks)
+            if (r.abi == null && r.needed.isNotEmpty()) {
+                val proc = if (Process.is64Bit()) "64-bit" else "32-bit"
+                error("app ships ${r.needed.joinToString()} but Vine runs $proc")
+            }
+            r to (if (r.abi == null) "none needed" else "${r.abi} x${r.count}")
+        }
+
+        val sandbox = store.dataDir(clone.id)
+        val extDir = File(store.cloneDir(clone.id), "ext").apply { mkdirs() }
+
+        val info = stage(log, ProbeId.MANIFEST) {
+            val flags = PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or
+                PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS or PackageManager.GET_META_DATA
+            @Suppress("DEPRECATION")
+            val pi = pm.getPackageArchiveInfo(apks[0].path, flags)
+            @Suppress("DEPRECATION")
+            val base = pi?.applicationInfo ?: pm.getApplicationInfo(clone.pkg, 0)
+            val ai = ApplicationInfo(base).apply {
+                packageName = clone.pkg
+                sourceDir = apks[0].path
+                publicSourceDir = apks[0].path
+                val splits = apks.drop(1).map { it.path }.toTypedArray()
+                splitSourceDirs = if (splits.isEmpty()) null else splits
+                splitPublicSourceDirs = splitSourceDirs
+                nativeLibraryDir = nat.dir.path
+                this.dataDir = sandbox.path
+                uid = Process.myUid()
+            }
+            val detail = if (pi != null) {
+                "${pi.activities?.size ?: 0}a ${pi.services?.size ?: 0}s " +
+                    "${pi.receivers?.size ?: 0}r ${pi.providers?.size ?: 0}p"
+            } else "installed info"
+            ai to detail
+        }
+
+        val loader = stage(log, ProbeId.CLASSES) {
+            val withDex = apks.filter { hasDex(it) }
+            check(withDex.isNotEmpty()) { "no dex code" }
+            val parent = host.classLoader.parent ?: ClassLoader.getSystemClassLoader()
+            val lib = if (nat.abi != null) nat.dir.path else null
+            val cl = PathClassLoader(withDex.joinToString(":") { it.path }, lib, parent)
+            val appCls = info.className ?: "android.app.Application"
+            Class.forName(appCls, false, cl)
+            val launcher = pm.getLaunchIntentForPackage(clone.pkg)?.component?.className
+            if (launcher != null) Class.forName(launcher, false, cl)
+            cl to (appCls.substringAfterLast('.') + if (launcher != null) " + launcher" else "")
+        }
+
+        val res = stage(log, ProbeId.RESOURCES) {
+            val r = buildResources(host, pm, info, apks)
+            val label = if (info.labelRes != 0) r.getString(info.labelRes) else clone.label
+            r to label
+        }
+
+        val guest = VineGuest(clone.pkg, info, loader, res, sandbox, extDir)
+        val context = VineContext(host, guest)
+        val app = VineApp(clone, info, loader, res, guest, context, nat.abi, apks)
+        synchronized(this) { loaded[clone.id] = app }
+        return app
+    }
+
+    private fun hasDex(apk: File): Boolean =
+        ZipFile(apk).use { it.getEntry("classes.dex") != null }
+
+    private fun buildResources(host: Context, pm: PackageManager, info: ApplicationInfo, apks: List<File>): Resources {
+        try {
+            return pm.getResourcesForApplication(info)
+        } catch (t: Throwable) {
+            Log.w(TAG, "getResourcesForApplication failed, using AssetManager", t)
+        }
+        val am = AssetManager::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+        val add = AssetManager::class.java.getDeclaredMethod("addAssetPath", String::class.java)
+        add.isAccessible = true
+        apks.forEach { add.invoke(am, it.path) }
+        @Suppress("DEPRECATION")
+        return Resources(am, host.resources.displayMetrics, host.resources.configuration)
+    }
+}

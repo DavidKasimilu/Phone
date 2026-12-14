@@ -32,7 +32,16 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +75,7 @@ import com.example.vine.InstalledApp
 import com.example.vine.VineClone
 import com.example.vine.VineError
 import com.example.vine.VineViewModel
+import com.example.vine.runtime.ProbeId
 
 private val VineGreen = Color(0xFF2E9E4F)
 
@@ -258,6 +268,7 @@ private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> U
     var renaming by rememberSaveable(clone.id) { mutableStateOf(false) }
     var armed by rememberSaveable(clone.id) { mutableStateOf(false) }
     var name by rememberSaveable(clone.id) { mutableStateOf(clone.label) }
+    var deepArmed by rememberSaveable(clone.id) { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface) {
@@ -289,7 +300,7 @@ private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> U
                     }
                 } else {
                     Text(clone.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                         // Phase 3 turns this on. Disabled for now.
                         IconButton(
                             onClick = { /* phase 3: launch clone inside the Phone app */ },
@@ -303,6 +314,24 @@ private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> U
                             ),
                         ) { Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(28.dp)) }
                         IconButton(onClick = { renaming = true }) { Icon(Icons.Filled.Edit, null) }
+                        // Safe test: load code + resources only
+                        IconButton(onClick = { vm.probe(clone, deep = false) }) { Icon(Icons.Filled.Science, null) }
+                        // Deep test: also starts the app's Application inside Vine. Tap twice.
+                        IconButton(
+                            onClick = {
+                                if (deepArmed) {
+                                    deepArmed = false
+                                    vm.probe(clone, deep = true)
+                                } else {
+                                    deepArmed = true
+                                }
+                            },
+                            colors = if (deepArmed) {
+                                IconButtonDefaults.iconButtonColors(containerColor = Color(0xFFF9A825), contentColor = Color.White)
+                            } else {
+                                IconButtonDefaults.iconButtonColors()
+                            },
+                        ) { Icon(Icons.Filled.Bolt, null) }
                         IconButton(
                             onClick = {
                                 if (armed) {
@@ -319,8 +348,49 @@ private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> U
                             },
                         ) { Icon(Icons.Filled.Delete, null) }
                     }
+                    ProbePanel(vm, clone.label, clone.id)
                 }
             }
+        }
+    }
+}
+
+private fun probeIcon(id: ProbeId) = when (id) {
+    ProbeId.BYPASS -> Icons.Filled.LockOpen
+    ProbeId.LIBS -> Icons.Filled.Memory
+    ProbeId.MANIFEST -> Icons.Filled.Description
+    ProbeId.CLASSES -> Icons.Filled.Code
+    ProbeId.RESOURCES -> Icons.Filled.Palette
+    ProbeId.APP -> Icons.Filled.Apps
+}
+
+/** One icon per load stage: green ok, red failed, grey not run. Copy icon puts the full report on the clipboard. */
+@Composable
+private fun ProbePanel(vm: VineViewModel, label: String, cloneId: String) {
+    val state by vm.probe.collectAsState()
+    val ui = state?.takeIf { it.cloneId == cloneId } ?: return
+    val ctx = LocalContext.current
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        ProbeId.values().forEach { id ->
+            val step = ui.report.steps.firstOrNull { it.id == id }
+            val tint = when (step?.ok) {
+                true -> VineGreen
+                false -> Color(0xFFD32F2F)
+                null -> Color.Gray.copy(alpha = 0.4f)
+            }
+            Icon(probeIcon(id), null, tint = tint, modifier = Modifier.size(22.dp))
+        }
+        if (ui.running) {
+            CircularProgressIndicator(Modifier.size(18.dp), color = VineGreen, strokeWidth = 2.dp)
+        } else {
+            IconButton(
+                onClick = {
+                    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("vine", ui.report.text(label)))
+                    Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.size(32.dp),
+            ) { Icon(Icons.Filled.ContentCopy, null, modifier = Modifier.size(18.dp)) }
         }
     }
 }

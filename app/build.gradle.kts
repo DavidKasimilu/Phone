@@ -118,6 +118,8 @@ dependencies {
   implementation(libs.androidx.core.ktx)
   // Separate WebView profiles: each new WhatsApp / Instagram clone keeps its own account and storage
   implementation("androidx.webkit:webkit:1.13.0")
+  // Vine: lets the clone runtime reach hidden Android APIs (Android 9 to 14+)
+  implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
   implementation(libs.androidx.core.splashscreen)
   implementation(libs.androidx.profileinstaller)
   // implementation(libs.androidx.datastore.preferences)

@@ -51,3 +51,8 @@
 # Preserve source file names and line numbers for better crash reports
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Vine runtime: loaded by reflection / touches hidden framework classes
+-keep class com.example.vine.** { *; }
+-keep class org.lsposed.hiddenapibypass.** { *; }
+-dontwarn org.lsposed.hiddenapibypass.**

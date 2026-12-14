@@ -3,6 +3,8 @@ package com.example.vine
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.vine.runtime.ProbeReport
+import com.example.vine.runtime.VineProbe
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,11 @@ class VineViewModel(app: Application) : AndroidViewModel(app) {
     /** pkg being cloned right now + progress 0..1 */
     private val _busy = MutableStateFlow<Pair<String, Float>?>(null)
     val busy: StateFlow<Pair<String, Float>?> = _busy.asStateFlow()
+
+    data class ProbeUi(val cloneId: String, val running: Boolean, val report: ProbeReport)
+
+    private val _probe = MutableStateFlow<ProbeUi?>(null)
+    val probe: StateFlow<ProbeUi?> = _probe.asStateFlow()
 
     private val _error = MutableStateFlow<VineError?>(null)
     val error: StateFlow<VineError?> = _error.asStateFlow()
@@ -70,11 +77,24 @@ class VineViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun delete(id: String) {
+        com.example.vine.runtime.VineRuntime.unload(id)
         val next = _clones.value.filterNot { it.id == id }
         _clones.value = next
         viewModelScope.launch(Dispatchers.IO) {
             store.delete(id)
             store.save(next)
+        }
+    }
+
+    /** Phase 2 test: load the clone's code and resources; [deep] also starts its Application. */
+    fun probe(clone: VineClone, deep: Boolean) {
+        if (_probe.value?.running == true) return
+        _probe.value = ProbeUi(clone.id, true, ProbeReport(emptyList()))
+        viewModelScope.launch {
+            val report = VineProbe.run(getApplication(), store, clone, deep) {
+                _probe.value = ProbeUi(clone.id, true, ProbeReport(it))
+            }
+            _probe.value = ProbeUi(clone.id, false, report)
         }
     }
 

@@ -1,0 +1,168 @@
+package com.example.vine.runtime
+
+import android.app.Application
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
+import android.content.res.Resources
+import android.database.DatabaseErrorHandler
+import android.database.sqlite.SQLiteDatabase
+import android.view.Display
+import android.view.LayoutInflater
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+
+/** Everything that identifies one loaded clone. Shared by all VineContext copies of that clone. */
+class VineGuest(
+    val pkg: String,
+    val info: ApplicationInfo,
+    val loader: ClassLoader,
+    val resources: Resources,
+    val dataDir: File,
+    val extDir: File,
+) {
+    @Volatile var application: Application? = null
+    val prefs = HashMap<String, SharedPreferences>()
+}
+
+/**
+ * The Context a cloned app sees. Resources, class loader, package name and every private
+ * folder come from the clone. Everything else (system services, content resolver ...) still
+ * goes through the Phone app. Later phases take over more of that.
+ */
+class VineContext(
+    base: Context,
+    private val g: VineGuest,
+    private val res: Resources = g.resources,
+) : ContextWrapper(base) {
+
+    private var themeRes = 0
+    private var cachedTheme: Resources.Theme? = null
+    private val inflater: LayoutInflater by lazy { LayoutInflater.from(baseContext).cloneInContext(this) }
+
+    // ---- identity, code, resources ---------------------------------------------------------
+    override fun getPackageName(): String = g.pkg
+    override fun getApplicationInfo(): ApplicationInfo = g.info
+    override fun getPackageCodePath(): String = g.info.sourceDir
+    override fun getPackageResourcePath(): String = g.info.sourceDir
+    override fun getClassLoader(): ClassLoader = g.loader
+    override fun getResources(): Resources = res
+    override fun getAssets() = res.assets
+    override fun getApplicationContext(): Context = g.application ?: this
+
+    @Synchronized
+    override fun getTheme(): Resources.Theme {
+        cachedTheme?.let { return it }
+        val t = res.newTheme()
+        val id = when {
+            themeRes != 0 -> themeRes
+            g.info.theme != 0 -> g.info.theme
+            else -> android.R.style.Theme_DeviceDefault
+        }
+        t.applyStyle(id, true)
+        cachedTheme = t
+        return t
+    }
+
+    @Synchronized
+    override fun setTheme(resid: Int) {
+        themeRes = resid
+        cachedTheme = null
+    }
+
+    override fun getSystemService(name: String): Any? =
+        if (name == Context.LAYOUT_INFLATER_SERVICE) inflater else super.getSystemService(name)
+
+    override fun createConfigurationContext(overrideConfiguration: Configuration): Context {
+        val cfg = Configuration(res.configuration).apply { updateFrom(overrideConfiguration) }
+        @Suppress("DEPRECATION")
+        val r = Resources(res.assets, res.displayMetrics, cfg)
+        return VineContext(baseContext, g, r)
+    }
+
+    override fun createDisplayContext(display: Display): Context =
+        VineContext(baseContext.createDisplayContext(display), g, res)
+
+    override fun createPackageContext(packageName: String?, flags: Int): Context =
+        if (packageName == g.pkg) this else super.createPackageContext(packageName, flags)
+
+    override fun createDeviceProtectedStorageContext(): Context = this
+    override fun isDeviceProtectedStorage(): Boolean = false
+
+    // ---- private folders (all inside the clone's sandbox) -----------------------------------
+    private fun dir(name: String) = File(g.dataDir, name).apply { mkdirs() }
+
+    override fun getDataDir(): File = g.dataDir.apply { mkdirs() }
+    override fun getFilesDir(): File = dir("files")
+    override fun getNoBackupFilesDir(): File = dir("no_backup")
+    override fun getCacheDir(): File = dir("cache")
+    override fun getCodeCacheDir(): File = dir("code_cache")
+    override fun getDir(name: String, mode: Int): File = dir("app_$name")
+
+    override fun getExternalFilesDir(type: String?): File? =
+        File(g.extDir, "files" + (type?.let { "/$it" } ?: "")).apply { mkdirs() }
+    override fun getExternalFilesDirs(type: String?): Array<File> = arrayOf(getExternalFilesDir(type)!!)
+    override fun getExternalCacheDir(): File? = File(g.extDir, "cache").apply { mkdirs() }
+    override fun getExternalCacheDirs(): Array<File> = arrayOf(getExternalCacheDir()!!)
+    override fun getObbDir(): File = File(g.extDir, "obb").apply { mkdirs() }
+    override fun getObbDirs(): Array<File> = arrayOf(getObbDir())
+
+    override fun getFileStreamPath(name: String): File = File(filesDir, name)
+    override fun openFileInput(name: String): FileInputStream = FileInputStream(getFileStreamPath(name))
+    override fun openFileOutput(name: String, mode: Int): FileOutputStream =
+        FileOutputStream(getFileStreamPath(name), (mode and MODE_APPEND) != 0)
+    override fun deleteFile(name: String): Boolean = getFileStreamPath(name).delete()
+    override fun fileList(): Array<String> = filesDir.list() ?: emptyArray()
+
+    // ---- databases --------------------------------------------------------------------------
+    override fun getDatabasePath(name: String): File =
+        if (name.startsWith("/")) File(name) else File(dir("databases"), name)
+
+    override fun openOrCreateDatabase(name: String, mode: Int, factory: SQLiteDatabase.CursorFactory?): SQLiteDatabase =
+        openOrCreateDatabase(name, mode, factory, null)
+
+    override fun openOrCreateDatabase(
+        name: String,
+        mode: Int,
+        factory: SQLiteDatabase.CursorFactory?,
+        errorHandler: DatabaseErrorHandler?,
+    ): SQLiteDatabase {
+        val f = getDatabasePath(name)
+        f.parentFile?.mkdirs()
+        var flags = SQLiteDatabase.CREATE_IF_NECESSARY
+        if ((mode and MODE_ENABLE_WRITE_AHEAD_LOGGING) != 0) flags = flags or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING
+        return SQLiteDatabase.openDatabase(f.path, factory, flags, errorHandler)
+    }
+
+    override fun deleteDatabase(name: String): Boolean = SQLiteDatabase.deleteDatabase(getDatabasePath(name))
+    override fun databaseList(): Array<String> = dir("databases").list() ?: emptyArray()
+
+    // ---- shared preferences -----------------------------------------------------------------
+    override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences {
+        val n = name ?: "null"
+        synchronized(g.prefs) {
+            return g.prefs.getOrPut(n) {
+                try {
+                    val c = Class.forName("android.app.SharedPreferencesImpl")
+                    val ctor = c.getDeclaredConstructor(File::class.java, Int::class.javaPrimitiveType)
+                    ctor.isAccessible = true
+                    ctor.newInstance(File(dir("shared_prefs"), "$n.xml"), mode) as SharedPreferences
+                } catch (_: Throwable) {
+                    // Fallback: still isolated per clone through a prefixed name in the Phone app's own prefs
+                    baseContext.getSharedPreferences("vine_${g.dataDir.parentFile?.name}_$n", mode)
+                }
+            }
+        }
+    }
+
+    override fun deleteSharedPreferences(name: String?): Boolean {
+        val n = name ?: "null"
+        synchronized(g.prefs) { g.prefs.remove(n) }
+        val f = File(dir("shared_prefs"), "$n.xml")
+        File(f.path + ".bak").delete()
+        return f.delete()
+    }
+}

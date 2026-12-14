@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.ProviderInfo
+import android.content.pm.ServiceInfo
 import android.content.res.Resources
 import android.os.Looper
 import android.util.Log
@@ -24,12 +25,14 @@ class VineApp(
     val apks: List<File>,
     val activities: Map<String, ActivityInfo>,
     val providers: List<ProviderInfo>,
+    val services: Map<String, ServiceInfo>,
     val launcherClass: String?,
 ) {
     val application: Application? get() = guest.application
     val providerInstances = ArrayList<ContentProvider>()
 
     fun activityInfo(cls: String): ActivityInfo? = activities[cls]
+    fun serviceInfo(cls: String): ServiceInfo? = services[cls]
 
     /**
      * Builds and starts the clone's Application: gives it its Context, starts its content

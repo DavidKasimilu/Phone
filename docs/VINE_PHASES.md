@@ -2,8 +2,8 @@
 
 1. **Foundation**: done.
 2. **Runtime core**: done.
-3. **Launch inside the Phone app**: done (this drop). Play opens a clone's launcher screen as a full-screen screen of the Phone app; its own screens, back and finish work; content providers start before the app.
-4. **Isolation and system virtualization**: one process per clone, fake PackageManager / ActivityManager views, services, broadcasts, provider lookup between clone parts, runtime permissions.
-5. **Storage and native I/O**: path redirection, OBB and game data, shared storage bridge.
-6. **Compatibility**: Play Services and accounts, notifications, WhatsApp and games, multiple clones of one app.
-7. **Polish and reach**: background running, speed, app lock, shortcuts, clone updates, Android 15+.
+3. **Launch inside the Phone app**: done.
+4. **Isolation**: done (this drop). One process per clone (up to 5 at once), crash and launch reports, clone services run inside the clone process.
+5. **Make real apps work**: driven by the crash reports from WhatsApp and Kilimall. Expected: PackageManager and permission views, provider lookup, job scheduling, notifications, storage and path redirection, OBB and game data.
+6. **Compatibility**: Play Services and accounts, push, multiple clones of one app, popular games.
+7. **Polish and reach**: speed (ahead-of-time compile), background running, app lock, shortcuts, clone updates, Android 15+.

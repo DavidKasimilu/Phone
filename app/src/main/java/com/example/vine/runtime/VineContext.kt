@@ -2,7 +2,10 @@ package com.example.vine.runtime
 
 import android.app.Application
 import android.content.Context
+import android.content.ComponentName
 import android.content.ContextWrapper
+import android.content.Intent
+import android.content.ServiceConnection
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
@@ -94,6 +97,38 @@ class VineContext(
 
     override fun createDeviceProtectedStorageContext(): Context = this
     override fun isDeviceProtectedStorage(): Boolean = false
+
+    // ---- services of this clone run inside the clone process ---------------------------------
+    private fun svcTarget(i: Intent): Pair<VineApp, String>? {
+        val app = VineRuntime.get(g.cloneId) ?: return null
+        val c = i.component ?: return null
+        if (c.packageName != g.pkg || app.serviceInfo(c.className) == null) return null
+        return app to c.className
+    }
+
+    override fun startService(service: Intent): ComponentName? {
+        val t = svcTarget(service) ?: return super.startService(service)
+        return VineServices.start(t.first, t.second, service)
+    }
+
+    override fun startForegroundService(service: Intent): ComponentName? {
+        val t = svcTarget(service) ?: return super.startForegroundService(service)
+        return VineServices.start(t.first, t.second, service)
+    }
+
+    override fun stopService(name: Intent): Boolean {
+        val t = svcTarget(name) ?: return super.stopService(name)
+        return VineServices.stop(t.first, t.second)
+    }
+
+    override fun bindService(service: Intent, conn: ServiceConnection, flags: Int): Boolean {
+        val t = svcTarget(service) ?: return super.bindService(service, conn, flags)
+        return VineServices.bind(t.first, t.second, service, conn)
+    }
+
+    override fun unbindService(conn: ServiceConnection) {
+        if (!VineServices.unbind(conn)) super.unbindService(conn)
+    }
 
     // ---- private folders (all inside the clone's sandbox) -----------------------------------
     private fun dir(name: String) = File(g.dataDir, name).apply { mkdirs() }

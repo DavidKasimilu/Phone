@@ -33,7 +33,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
@@ -98,7 +98,11 @@ fun VineScreen(onClose: () -> Unit, modifier: Modifier = Modifier, vm: VineViewM
         error?.let {
             Toast.makeText(
                 ctx,
-                if (it == VineError.SPACE) "Not enough space" else "Clone failed",
+                when (it) {
+                    VineError.SPACE -> "Not enough space"
+                    VineError.BUSY -> "Too many running"
+                    else -> "Clone failed"
+                },
                 Toast.LENGTH_SHORT,
             ).show()
             vm.clearError()
@@ -323,22 +327,14 @@ private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> U
                         IconButton(onClick = { renaming = true }) { Icon(Icons.Filled.Edit, null) }
                         // Safe test: load code + resources only
                         IconButton(onClick = { vm.probe(clone, deep = false) }) { Icon(Icons.Filled.Science, null) }
-                        // Deep test: also starts the app's Application inside Vine. Tap twice.
-                        IconButton(
-                            onClick = {
-                                if (deepArmed) {
-                                    deepArmed = false
-                                    vm.probe(clone, deep = true)
-                                } else {
-                                    deepArmed = true
-                                }
-                            },
-                            colors = if (deepArmed) {
-                                IconButtonDefaults.iconButtonColors(containerColor = Color(0xFFF9A825), contentColor = Color.White)
-                            } else {
-                                IconButtonDefaults.iconButtonColors()
-                            },
-                        ) { Icon(Icons.Filled.Bolt, null) }
+                        // Copy the clone's launch report and last crash trace
+                        IconButton(onClick = {
+                            val text = vm.logs(clone.id).ifBlank { "no logs yet" }
+                            val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                            cm?.setPrimaryClip(android.content.ClipData.newPlainText("vine", "Vine logs: " + clone.label + "
+" + text))
+                            Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
+                        }) { Icon(Icons.Filled.BugReport, null) }
                         IconButton(
                             onClick = {
                                 if (armed) {

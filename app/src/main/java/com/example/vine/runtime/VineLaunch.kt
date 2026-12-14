@@ -7,54 +7,68 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.util.Log
 import android.view.ContextThemeWrapper
+import com.example.vine.VineStore
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * How a clone screen opens inside the Phone app:
- * 1. Vine asks Android to open VineStubActivity (carrying clone id + target screen).
- * 2. VineInstrumentation sees that and creates the clone's real Activity instead (createGuestActivity).
- * 3. Just before its onCreate, prepare() points the Activity at the clone's Context, resources and theme.
- * 4. Any startActivity the clone makes to its own screens is sent through the same path (rewrite).
+ * How a clone screen opens inside the Phone app, now with one process per clone:
+ * 1. The Phone app asks Android to open VineStub<slot>, which lives in process :v<slot>.
+ * 2. In that process VineInstrumentation sees it and loads the clone and creates its real Activity.
+ * 3. Just before onCreate, prepare() points the Activity at the clone's Context, resources, theme.
+ * 4. The clone's own startActivity calls to its own screens go through the same path (rewrite).
  */
 object VineLaunch {
     private const val TAG = "Vine"
-    private const val STUB = "com.example.vine.VineStubActivity"
     private const val X_CLONE = "vine.clone"
     private const val X_CLS = "vine.cls"
     private const val X_TOKEN = "vine.token"
 
     @Volatile var hostPkg: String = ""
 
-    // Same process, so the real intent waits here instead of being squeezed through a Parcel
     private val pending = ConcurrentHashMap<Long, Intent>()
     private val seq = AtomicLong(1)
 
-    fun stubIntent(cloneId: String, cls: String, inner: Intent): Intent {
+    private fun stubName(slot: Int) = "com.example.vine.VineStub$slot"
+
+    /** Used by the Phone app process: open a clone's launcher screen in clone process [slot]. */
+    fun processIntent(hostPackage: String, slot: Int, cloneId: String): Intent =
+        Intent().setClassName(hostPackage, stubName(slot)).putExtra(X_CLONE, cloneId).putExtra(X_CLS, "")
+
+    /** Used inside a clone process: open another screen of the clone. */
+    private fun stubIntent(cloneId: String, cls: String, inner: Intent): Intent {
         val token = seq.getAndIncrement()
         pending[token] = inner
-        return Intent().setClassName(hostPkg, STUB)
-            .putExtra(X_CLONE, cloneId)
-            .putExtra(X_CLS, cls)
-            .putExtra(X_TOKEN, token)
+        return Intent().setClassName(hostPkg, stubName(maxOf(VineHost.slot, 0)))
+            .putExtra(X_CLONE, cloneId).putExtra(X_CLS, cls).putExtra(X_TOKEN, token)
     }
 
-    fun launcherIntent(app: VineApp): Intent? {
-        val cls = app.launcherClass ?: return null
-        val inner = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(app.guest.pkg, cls)
-        return stubIntent(app.clone.id, cls, inner)
+    private fun ensureLoaded(cloneId: String): VineApp? {
+        VineRuntime.get(cloneId)?.let { return it }
+        VineHost.currentClone = cloneId
+        val ctx = VineHost.app
+        val store = VineStore(ctx)
+        val clone = store.load().firstOrNull { it.id == cloneId } ?: return null
+        VineHost.resetSteps()
+        return try {
+            VineRuntime.load(ctx, store, clone, fresh = false) { VineHost.logStep(store, clone, it) }
+        } catch (t: Throwable) {
+            null
+        }
     }
 
     @JvmStatic
     fun createGuestActivity(intent: Intent?): Activity? {
         if (intent == null) return null
         val cloneId = intent.getStringExtra(X_CLONE) ?: return null
-        val cls = intent.getStringExtra(X_CLS) ?: return null
-        val app = VineRuntime.get(cloneId) ?: return null
+        VineHost.currentClone = cloneId
+        val app = ensureLoaded(cloneId) ?: return null
+        val cls = intent.getStringExtra(X_CLS)?.takeIf { it.isNotEmpty() } ?: app.launcherClass ?: return null
         return try {
             app.loader.loadClass(cls).getDeclaredConstructor().apply { isAccessible = true }.newInstance() as Activity
         } catch (t: Throwable) {
             Log.e(TAG, "cannot create $cls", t)
+            VineReports.write(VineStore(VineHost.app), cloneId, "crash.txt", "cannot create $cls\n" + Log.getStackTraceString(t))
             null
         }
     }
@@ -63,8 +77,20 @@ object VineLaunch {
     fun prepare(activity: Activity) {
         val app = VineRuntime.findByLoader(activity.javaClass.classLoader) ?: return
         if (activity.baseContext is VineContext) return
+
+        if (app.application == null) {
+            val store = VineStore(VineHost.app)
+            try {
+                app.createApplication()
+                VineHost.logStep(store, app.clone, ProbeStep(ProbeId.APP, true, "onCreate ok"))
+            } catch (t: Throwable) {
+                VineHost.logStep(store, app.clone, ProbeStep(ProbeId.APP, false, t.brief()))
+                // Fail loudly: this clone process stops, the Phone app is unaffected
+                throw RuntimeException("clone app failed to start", t)
+            }
+        }
+
         try {
-            if (app.application == null) app.createApplication()
             val g = app.guest
             val ai = app.activityInfo(activity.javaClass.name)
 
@@ -82,10 +108,11 @@ object VineLaunch {
             }
 
             val token = activity.intent?.getLongExtra(X_TOKEN, -1L) ?: -1L
-            pending.remove(token)?.let {
-                it.setExtrasClassLoader(app.loader)
-                activity.intent = it
-            }
+            val inner = pending.remove(token)
+                ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setClassName(g.pkg, activity.javaClass.name)
+            inner.setExtrasClassLoader(app.loader)
+            activity.intent = inner
 
             val theme = ai?.themeResource?.takeIf { it != 0 }
                 ?: g.info.theme.takeIf { it != 0 }
@@ -103,7 +130,6 @@ object VineLaunch {
         }
     }
 
-    /** Sends a clone's startActivity to the stub when it targets one of the clone's own screens. */
     @JvmStatic
     fun rewrite(who: Context?, intent: Intent?): Intent? {
         if (intent == null) return null

@@ -1,0 +1,30 @@
+package com.example.vine.runtime
+
+import android.app.ActivityManager
+import android.content.Context
+
+/** Picks which clone process (slot) a clone runs in. Reuses its slot while it is still running. */
+object VineSlots {
+    @Synchronized
+    fun pick(ctx: Context, cloneId: String): Int? {
+        val prefs = ctx.getSharedPreferences("vine_slots", Context.MODE_PRIVATE)
+        val am = ctx.getSystemService(ActivityManager::class.java)
+        val running = am?.runningAppProcesses.orEmpty()
+            .map { VineHost.slotOf(it.processName) }.filter { it >= 0 }.toSet()
+        val now = System.currentTimeMillis()
+
+        for (s in 0 until VineHost.SLOTS) {
+            if (s in running && prefs.getString("s$s", null) == cloneId) return claim(prefs, s, cloneId, now)
+        }
+        for (s in 0 until VineHost.SLOTS) {
+            val starting = now - prefs.getLong("t$s", 0L) < 8000L && prefs.getString("s$s", null) != cloneId
+            if (s !in running && !starting) return claim(prefs, s, cloneId, now)
+        }
+        return null
+    }
+
+    private fun claim(prefs: android.content.SharedPreferences, s: Int, id: String, now: Long): Int {
+        prefs.edit().putString("s$s", id).putLong("t$s", now).apply()
+        return s
+    }
+}

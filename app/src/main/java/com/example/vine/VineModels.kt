@@ -42,7 +42,7 @@ data class VineClone(
 /** An app on the phone that can be picked for cloning. */
 data class InstalledApp(val pkg: String, val label: String, val icon: Bitmap)
 
-enum class VineError { SPACE, FAILED }
+enum class VineError { SPACE, FAILED, BUSY }
 
 class VineException(val error: VineError, cause: Throwable? = null) : Exception(error.name, cause)
 

@@ -80,6 +80,7 @@
     </queries>
 
     <application
+        android:name="com.example.vine.VineApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -285,9 +286,38 @@
         </receiver>
 
     
-        <!-- Vine: placeholder window; the clone's real screen is swapped in at launch -->
+        <!-- Vine: one placeholder screen per clone process; the clone's real screen is swapped in at launch -->
         <activity
-            android:name="com.example.vine.VineStubActivity"
+            android:name="com.example.vine.VineStub0"
+            android:process=":v0"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name="com.example.vine.VineStub1"
+            android:process=":v1"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name="com.example.vine.VineStub2"
+            android:process=":v2"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name="com.example.vine.VineStub3"
+            android:process=":v3"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name="com.example.vine.VineStub4"
+            android:process=":v4"
             android:exported="false"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode"

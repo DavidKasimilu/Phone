@@ -105,35 +105,23 @@ class VineViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Opens a clone inside the Phone app: loads it, starts its Application, then hands [start]
-     * the intent that opens its launcher screen. Failures stay visible as red stage icons.
+     * Opens a clone inside the Phone app. It runs in its own process, so a crash in the clone
+     * cannot take the Phone app down. Reports and crash traces are written by that process.
      */
     fun open(clone: VineClone, start: (Intent) -> Unit) {
-        if (_probe.value?.running == true) return
-        _probe.value = ProbeUi(clone.id, true, ProbeReport(emptyList()))
-        viewModelScope.launch {
-            val report = VineProbe.run(getApplication(), store, clone, deep = true, fresh = false) {
-                _probe.value = ProbeUi(clone.id, true, ProbeReport(it))
-            }
-            val app = VineRuntime.get(clone.id)
-            var shown = report
-            if (report.ok && app != null) {
-                try {
-                    VineHook.install(getApplication())
-                    val intent = VineLaunch.launcherIntent(app)
-                    if (intent != null) {
-                        _probe.value = ProbeUi(clone.id, false, report)
-                        start(intent)
-                        return@launch
-                    }
-                    shown = ProbeReport(report.steps + ProbeStep(ProbeId.APP, false, "no launcher screen"))
-                } catch (t: Throwable) {
-                    shown = ProbeReport(report.steps + ProbeStep(ProbeId.APP, false, t.toString()))
-                }
-            }
-            _probe.value = ProbeUi(clone.id, false, shown)
+        val app = getApplication<android.app.Application>()
+        val slot = com.example.vine.runtime.VineSlots.pick(app, clone.id)
+        if (slot == null) {
+            _error.value = VineError.BUSY
+            return
         }
+        com.example.vine.runtime.VineReports.clear(store, clone.id)
+        _probe.value = null
+        start(VineLaunch.processIntent(app.packageName, slot, clone.id))
     }
+
+    /** Launch report and last crash trace of a clone, as text. */
+    fun logs(id: String): String = com.example.vine.runtime.VineReports.read(store, id)
 
     fun clearError() {
         _error.value = null

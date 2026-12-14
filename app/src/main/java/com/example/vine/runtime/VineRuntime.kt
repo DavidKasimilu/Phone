@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.ProviderInfo
+import android.content.pm.ServiceInfo
 import android.content.res.AssetManager
 import android.content.res.Resources
 import android.os.Process
@@ -31,7 +32,7 @@ object VineRuntime {
     }
 
     @Synchronized
-    private fun openHiddenApis(): String {
+    fun ensureHiddenApis(): String {
         if (!bypassed) {
             check(HiddenApiBypass.addHiddenApiExemptions("L")) { "bypass refused" }
             bypassed = true
@@ -56,6 +57,7 @@ object VineRuntime {
         val ai: ApplicationInfo,
         val activities: Map<String, ActivityInfo>,
         val providers: List<ProviderInfo>,
+        val services: Map<String, ServiceInfo>,
     )
 
     fun load(
@@ -77,7 +79,7 @@ object VineRuntime {
         val host = ctx.applicationContext
         val pm = host.packageManager
 
-        stage(log, ProbeId.BYPASS) { Unit to openHiddenApis() }
+        stage(log, ProbeId.BYPASS) { Unit to ensureHiddenApis() }
 
         val apks = (store.apkDir(clone.id).listFiles { f -> f.extension == "apk" } ?: emptyArray())
             .sortedWith(compareBy({ it.name != "base.apk" }, { it.name }))
@@ -115,10 +117,11 @@ object VineRuntime {
             }
             val acts = pi?.activities?.onEach { it.applicationInfo = ai }?.associateBy { it.name } ?: emptyMap()
             val provs = pi?.providers?.onEach { it.applicationInfo = ai }?.toList() ?: emptyList()
+            val svcs = pi?.services?.onEach { it.applicationInfo = ai }?.associateBy { it.name } ?: emptyMap()
             val detail = if (pi != null) {
-                "${acts.size}a ${pi.services?.size ?: 0}s ${pi.receivers?.size ?: 0}r ${provs.size}p"
+                "${acts.size}a ${svcs.size}s ${pi.receivers?.size ?: 0}r ${provs.size}p"
             } else "installed info"
-            Parsed(ai, acts, provs) to detail
+            Parsed(ai, acts, provs, svcs) to detail
         }
         val info = parsed.ai
 
@@ -144,7 +147,7 @@ object VineRuntime {
 
         val guest = VineGuest(clone.id, clone.pkg, info, loader, res, sandbox, extDir)
         val context = VineContext(host, guest)
-        val app = VineApp(clone, info, loader, res, guest, context, nat.abi, apks, parsed.activities, parsed.providers, launcher)
+        val app = VineApp(clone, info, loader, res, guest, context, nat.abi, apks, parsed.activities, parsed.providers, parsed.services, launcher)
         synchronized(this) { loaded[clone.id] = app }
         return app
     }

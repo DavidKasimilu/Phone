@@ -74,6 +74,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.vine.InstalledApp
 import com.example.vine.VineClone
 import com.example.vine.VineError
+import com.example.vine.VineEngine
 import com.example.vine.VineViewModel
 import com.example.vine.runtime.ProbeId
 
@@ -265,6 +266,7 @@ private fun PickerTile(app: InstalledApp, progress: Float?, enabled: Boolean, on
 /** Icon-only action sheet for a clone: open (phase 3), rename, delete (tap twice). */
 @Composable
 private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
     var renaming by rememberSaveable(clone.id) { mutableStateOf(false) }
     var armed by rememberSaveable(clone.id) { mutableStateOf(false) }
     var name by rememberSaveable(clone.id) { mutableStateOf(clone.label) }
@@ -301,10 +303,15 @@ private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> U
                 } else {
                     Text(clone.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        // Phase 3 turns this on. Disabled for now.
+                        // Opens the clone inside the Phone app (Android 14 only for now)
                         IconButton(
-                            onClick = { /* phase 3: launch clone inside the Phone app */ },
-                            enabled = false,
+                            onClick = {
+                                vm.open(clone) { intent ->
+                                    ctx.startActivity(intent)
+                                    onDismiss()
+                                }
+                            },
+                            enabled = VineEngine.runtimeSupported,
                             modifier = Modifier.size(52.dp),
                             colors = IconButtonDefaults.iconButtonColors(
                                 containerColor = VineGreen,

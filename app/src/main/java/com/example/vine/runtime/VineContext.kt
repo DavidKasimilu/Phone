@@ -17,6 +17,7 @@ import java.io.FileOutputStream
 
 /** Everything that identifies one loaded clone. Shared by all VineContext copies of that clone. */
 class VineGuest(
+    val cloneId: String,
     val pkg: String,
     val info: ApplicationInfo,
     val loader: ClassLoader,
@@ -38,6 +39,8 @@ class VineContext(
     private val g: VineGuest,
     private val res: Resources = g.resources,
 ) : ContextWrapper(base) {
+
+    val cloneId: String get() = g.cloneId
 
     private var themeRes = 0
     private var cachedTheme: Resources.Theme? = null

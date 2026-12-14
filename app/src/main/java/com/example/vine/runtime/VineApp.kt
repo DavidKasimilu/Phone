@@ -1,14 +1,18 @@
 package com.example.vine.runtime
 
 import android.app.Application
+import android.content.ContentProvider
 import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
+import android.content.pm.ProviderInfo
 import android.content.res.Resources
 import android.os.Looper
+import android.util.Log
 import com.example.vine.VineClone
 import java.io.File
 
-/** A clone loaded into this process: its code, resources and Context. */
+/** A clone loaded into this process: its code, resources, Context, screens and providers. */
 class VineApp(
     val clone: VineClone,
     val info: ApplicationInfo,
@@ -18,10 +22,19 @@ class VineApp(
     val context: VineContext,
     val abi: String?,
     val apks: List<File>,
+    val activities: Map<String, ActivityInfo>,
+    val providers: List<ProviderInfo>,
+    val launcherClass: String?,
 ) {
     val application: Application? get() = guest.application
+    val providerInstances = ArrayList<ContentProvider>()
 
-    /** Builds and starts the clone's Application object. Must run on the main thread. */
+    fun activityInfo(cls: String): ActivityInfo? = activities[cls]
+
+    /**
+     * Builds and starts the clone's Application: gives it its Context, starts its content
+     * providers (Firebase and many SDKs initialise there), then runs onCreate. Main thread only.
+     */
     @Synchronized
     fun createApplication(): Application {
         guest.application?.let { return it }
@@ -31,18 +44,34 @@ class VineApp(
         val ctor = cls.getDeclaredConstructor().apply { isAccessible = true }
         val app = ctor.newInstance() as Application
 
-        // Same call the system makes: gives the Application its base Context
         val attach = ContextWrapper::class.java.getDeclaredMethod("attachBaseContext", android.content.Context::class.java)
         attach.isAccessible = true
         attach.invoke(app, context)
-
         guest.application = app
+
         try {
+            installProviders()
             app.onCreate()
         } catch (t: Throwable) {
             guest.application = null
+            providerInstances.clear()
             throw t
         }
         return app
+    }
+
+    private fun installProviders() {
+        providers.filter { it.enabled }.sortedByDescending { it.initOrder }.forEach { pi ->
+            try {
+                val p = loader.loadClass(pi.name).getDeclaredConstructor()
+                    .apply { isAccessible = true }.newInstance() as ContentProvider
+                pi.applicationInfo = info
+                p.attachInfo(context, pi)
+                providerInstances += p
+            } catch (t: Throwable) {
+                // A broken provider should not stop the app from starting
+                Log.w("Vine", "provider ${pi.name} failed", t)
+            }
+        }
     }
 }

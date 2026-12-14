@@ -284,6 +284,15 @@
             </intent-filter>
         </receiver>
 
+    
+        <!-- Vine: placeholder window; the clone's real screen is swapped in at launch -->
+        <activity
+            android:name="com.example.vine.VineStubActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode"
+            android:windowSoftInputMode="adjustResize" />
+
     </application>
 
 </manifest>

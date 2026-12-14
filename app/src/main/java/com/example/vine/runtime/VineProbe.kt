@@ -13,6 +13,7 @@ object VineProbe {
         store: VineStore,
         clone: VineClone,
         deep: Boolean,
+        fresh: Boolean = true,
         onUpdate: (List<ProbeStep>) -> Unit,
     ): ProbeReport {
         val steps = ArrayList<ProbeStep>()
@@ -21,7 +22,7 @@ object VineProbe {
             onUpdate(steps.toList())
         }
         try {
-            val app = withContext(Dispatchers.IO) { VineRuntime.load(ctx, store, clone, fresh = true, log = ::log) }
+            val app = withContext(Dispatchers.IO) { VineRuntime.load(ctx, store, clone, fresh = fresh, log = ::log) }
             if (deep) {
                 try {
                     withContext(Dispatchers.Main) { app.createApplication() }

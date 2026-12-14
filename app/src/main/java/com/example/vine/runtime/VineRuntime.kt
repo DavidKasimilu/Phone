@@ -1,8 +1,10 @@
 package com.example.vine.runtime
 
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.content.pm.ProviderInfo
 import android.content.res.AssetManager
 import android.content.res.Resources
 import android.os.Process
@@ -14,21 +16,17 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.io.File
 import java.util.zip.ZipFile
 
-/**
- * Phase 2 core: turns a stored clone into a running-ready VineApp
- * (hidden API access, native libs, manifest info, class loader, resources, Context).
- * Activities arrive in phase 3.
- */
 object VineRuntime {
     private const val TAG = "Vine"
     private var bypassed = false
     private val loaded = HashMap<String, VineApp>()
 
-    @Synchronized
-    fun get(cloneId: String): VineApp? = loaded[cloneId]
+    @Synchronized fun get(cloneId: String): VineApp? = loaded[cloneId]
 
-    @Synchronized
-    fun unload(cloneId: String) {
+    @Synchronized fun findByLoader(cl: ClassLoader?): VineApp? =
+        if (cl == null) null else loaded.values.firstOrNull { it.loader === cl }
+
+    @Synchronized fun unload(cloneId: String) {
         loaded.remove(cloneId)
     }
 
@@ -54,7 +52,12 @@ object VineRuntime {
         }
     }
 
-    /** Loads a clone. [fresh] rebuilds it unless its Application is already running. */
+    private class Parsed(
+        val ai: ApplicationInfo,
+        val activities: Map<String, ActivityInfo>,
+        val providers: List<ProviderInfo>,
+    )
+
     fun load(
         ctx: Context,
         store: VineStore,
@@ -76,8 +79,7 @@ object VineRuntime {
 
         stage(log, ProbeId.BYPASS) { Unit to openHiddenApis() }
 
-        val apkDir = store.apkDir(clone.id)
-        val apks = (apkDir.listFiles { f -> f.extension == "apk" } ?: emptyArray())
+        val apks = (store.apkDir(clone.id).listFiles { f -> f.extension == "apk" } ?: emptyArray())
             .sortedWith(compareBy({ it.name != "base.apk" }, { it.name }))
         check(apks.isNotEmpty()) { "clone apk missing" }
 
@@ -93,7 +95,7 @@ object VineRuntime {
         val sandbox = store.dataDir(clone.id)
         val extDir = File(store.cloneDir(clone.id), "ext").apply { mkdirs() }
 
-        val info = stage(log, ProbeId.MANIFEST) {
+        val parsed = stage(log, ProbeId.MANIFEST) {
             val flags = PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or
                 PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS or PackageManager.GET_META_DATA
             @Suppress("DEPRECATION")
@@ -111,13 +113,16 @@ object VineRuntime {
                 this.dataDir = sandbox.path
                 uid = Process.myUid()
             }
+            val acts = pi?.activities?.onEach { it.applicationInfo = ai }?.associateBy { it.name } ?: emptyMap()
+            val provs = pi?.providers?.onEach { it.applicationInfo = ai }?.toList() ?: emptyList()
             val detail = if (pi != null) {
-                "${pi.activities?.size ?: 0}a ${pi.services?.size ?: 0}s " +
-                    "${pi.receivers?.size ?: 0}r ${pi.providers?.size ?: 0}p"
+                "${acts.size}a ${pi.services?.size ?: 0}s ${pi.receivers?.size ?: 0}r ${provs.size}p"
             } else "installed info"
-            ai to detail
+            Parsed(ai, acts, provs) to detail
         }
+        val info = parsed.ai
 
+        var launcher: String? = null
         val loader = stage(log, ProbeId.CLASSES) {
             val withDex = apks.filter { hasDex(it) }
             check(withDex.isNotEmpty()) { "no dex code" }
@@ -126,8 +131,8 @@ object VineRuntime {
             val cl = PathClassLoader(withDex.joinToString(":") { it.path }, lib, parent)
             val appCls = info.className ?: "android.app.Application"
             Class.forName(appCls, false, cl)
-            val launcher = pm.getLaunchIntentForPackage(clone.pkg)?.component?.className
-            if (launcher != null) Class.forName(launcher, false, cl)
+            launcher = pm.getLaunchIntentForPackage(clone.pkg)?.component?.className
+            launcher?.let { Class.forName(it, false, cl) }
             cl to (appCls.substringAfterLast('.') + if (launcher != null) " + launcher" else "")
         }
 
@@ -137,15 +142,14 @@ object VineRuntime {
             r to label
         }
 
-        val guest = VineGuest(clone.pkg, info, loader, res, sandbox, extDir)
+        val guest = VineGuest(clone.id, clone.pkg, info, loader, res, sandbox, extDir)
         val context = VineContext(host, guest)
-        val app = VineApp(clone, info, loader, res, guest, context, nat.abi, apks)
+        val app = VineApp(clone, info, loader, res, guest, context, nat.abi, apks, parsed.activities, parsed.providers, launcher)
         synchronized(this) { loaded[clone.id] = app }
         return app
     }
 
-    private fun hasDex(apk: File): Boolean =
-        ZipFile(apk).use { it.getEntry("classes.dex") != null }
+    private fun hasDex(apk: File): Boolean = ZipFile(apk).use { it.getEntry("classes.dex") != null }
 
     private fun buildResources(host: Context, pm: PackageManager, info: ApplicationInfo, apks: List<File>): Resources {
         try {

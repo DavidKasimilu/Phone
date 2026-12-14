@@ -3,7 +3,13 @@ package com.example.vine
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.content.Intent
+import com.example.vine.runtime.ProbeId
 import com.example.vine.runtime.ProbeReport
+import com.example.vine.runtime.ProbeStep
+import com.example.vine.runtime.VineHook
+import com.example.vine.runtime.VineLaunch
+import com.example.vine.runtime.VineRuntime
 import com.example.vine.runtime.VineProbe
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -95,6 +101,37 @@ class VineViewModel(app: Application) : AndroidViewModel(app) {
                 _probe.value = ProbeUi(clone.id, true, ProbeReport(it))
             }
             _probe.value = ProbeUi(clone.id, false, report)
+        }
+    }
+
+    /**
+     * Opens a clone inside the Phone app: loads it, starts its Application, then hands [start]
+     * the intent that opens its launcher screen. Failures stay visible as red stage icons.
+     */
+    fun open(clone: VineClone, start: (Intent) -> Unit) {
+        if (_probe.value?.running == true) return
+        _probe.value = ProbeUi(clone.id, true, ProbeReport(emptyList()))
+        viewModelScope.launch {
+            val report = VineProbe.run(getApplication(), store, clone, deep = true, fresh = false) {
+                _probe.value = ProbeUi(clone.id, true, ProbeReport(it))
+            }
+            val app = VineRuntime.get(clone.id)
+            var shown = report
+            if (report.ok && app != null) {
+                try {
+                    VineHook.install(getApplication())
+                    val intent = VineLaunch.launcherIntent(app)
+                    if (intent != null) {
+                        _probe.value = ProbeUi(clone.id, false, report)
+                        start(intent)
+                        return@launch
+                    }
+                    shown = ProbeReport(report.steps + ProbeStep(ProbeId.APP, false, "no launcher screen"))
+                } catch (t: Throwable) {
+                    shown = ProbeReport(report.steps + ProbeStep(ProbeId.APP, false, t.toString()))
+                }
+            }
+            _probe.value = ProbeUi(clone.id, false, shown)
         }
     }
 

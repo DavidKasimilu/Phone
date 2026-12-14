@@ -134,7 +134,9 @@ object VineRuntime {
             val cl = PathClassLoader(withDex.joinToString(":") { it.path }, lib, parent)
             val appCls = info.className ?: "android.app.Application"
             Class.forName(appCls, false, cl)
-            launcher = pm.getLaunchIntentForPackage(clone.pkg)?.component?.className
+            // The launcher is often an <activity-alias>; load the real screen it points to
+            val rawLauncher = pm.getLaunchIntentForPackage(clone.pkg)?.component?.className
+            launcher = rawLauncher?.let { parsed.activities[it]?.targetActivity ?: it }
             launcher?.let { Class.forName(it, false, cl) }
             cl to (appCls.substringAfterLast('.') + if (launcher != null) " + launcher" else "")
         }

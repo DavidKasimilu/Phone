@@ -63,7 +63,10 @@ object VineLaunch {
         val cloneId = intent.getStringExtra(X_CLONE) ?: return null
         VineHost.currentClone = cloneId
         val app = ensureLoaded(cloneId) ?: return null
-        val cls = intent.getStringExtra(X_CLS)?.takeIf { it.isNotEmpty() } ?: app.launcherClass ?: return null
+        val raw = intent.getStringExtra(X_CLS)?.takeIf { it.isNotEmpty() } ?: app.launcherClass ?: return null
+        val cls = app.activityInfo(raw)?.targetActivity ?: raw
+        // Many apps need their Application ready before an Activity object can even be constructed
+        ensureApplication(app)
         return try {
             app.loader.loadClass(cls).getDeclaredConstructor().apply { isAccessible = true }.newInstance() as Activity
         } catch (t: Throwable) {
@@ -73,22 +76,25 @@ object VineLaunch {
         }
     }
 
+    private fun ensureApplication(app: VineApp) {
+        if (app.application != null) return
+        val store = VineStore(VineHost.app)
+        try {
+            app.createApplication()
+            VineHost.logStep(store, app.clone, ProbeStep(ProbeId.APP, true, "onCreate ok"))
+        } catch (t: Throwable) {
+            VineHost.logStep(store, app.clone, ProbeStep(ProbeId.APP, false, t.brief()))
+            // Fail loudly: only this clone process stops, the Phone app is unaffected
+            throw RuntimeException("clone app failed to start", t)
+        }
+    }
+
     @JvmStatic
     fun prepare(activity: Activity) {
         val app = VineRuntime.findByLoader(activity.javaClass.classLoader) ?: return
         if (activity.baseContext is VineContext) return
 
-        if (app.application == null) {
-            val store = VineStore(VineHost.app)
-            try {
-                app.createApplication()
-                VineHost.logStep(store, app.clone, ProbeStep(ProbeId.APP, true, "onCreate ok"))
-            } catch (t: Throwable) {
-                VineHost.logStep(store, app.clone, ProbeStep(ProbeId.APP, false, t.brief()))
-                // Fail loudly: this clone process stops, the Phone app is unaffected
-                throw RuntimeException("clone app failed to start", t)
-            }
-        }
+        ensureApplication(app)
 
         try {
             val g = app.guest

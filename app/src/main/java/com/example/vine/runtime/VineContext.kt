@@ -106,8 +106,14 @@ class VineContext(
         cachedTheme = null
     }
 
-    override fun getSystemService(name: String): Any? =
-        if (name == Context.LAYOUT_INFLATER_SERVICE) inflater else super.getSystemService(name)
+    override fun getSystemService(name: String): Any? {
+        if (name == Context.LAYOUT_INFLATER_SERVICE) return inflater
+        val service = super.getSystemService(name)
+        if (name == Context.JOB_SCHEDULER_SERVICE && service != null) {
+            VineSystemHooks.guardJobScheduler(service, g.pkg)
+        }
+        return service
+    }
 
     override fun createConfigurationContext(overrideConfiguration: Configuration): Context {
         val cfg = Configuration(res.configuration).apply { updateFrom(overrideConfiguration) }

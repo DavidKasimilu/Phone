@@ -130,21 +130,26 @@ object VineHost {
         }
     }
 
+    private val googlePrefixes = arrayOf(
+        "com.google.android.gms", "com.google.firebase", "com.google.android.libraries.ads",
+        "ads_mobile_sdk", "com.google.ads", "com.google.android.datatransport",
+    )
+
+    private fun isGoogleFrame(f: StackTraceElement): Boolean {
+        val src = f.fileName ?: ""
+        return googlePrefixes.any { f.className.startsWith(it) } || src.contains("com.google.android.gms")
+    }
+
     private fun isSwallowable(t: Throwable): Boolean {
-        var c: Throwable? = t
-        var n = 0
-        while (c != null && n++ < 6) {
-            if (c.message?.contains("Unknown calling package name") == true) return true
-            val fromGoogle = c.stackTrace.take(8).any { f ->
-                val src = f.fileName ?: ""
-                f.className.startsWith("com.google.android.gms") ||
-                    f.className.startsWith("com.google.firebase") ||
-                    src.contains("com.google.android.gms")
-            }
-            if (fromGoogle) return true
-            c = c.cause
+        val chain = generateSequence<Throwable>(t) { it.cause }.take(6).toList()
+        if (chain.any { it.message?.contains("Unknown calling package name") == true }) return true
+        // A Google SDK (ads, analytics, Play services) refused by the system because of the clone's name
+        val security = chain.any { it is SecurityException }
+        val google = chain.any { c ->
+            googlePrefixes.any { c.javaClass.name.startsWith(it) } || c.stackTrace.take(40).any { isGoogleFrame(it) }
         }
-        return false
+        if (security && google) return true
+        return chain.any { c -> c.stackTrace.take(8).any { isGoogleFrame(it) } }
     }
 
     /**

@@ -50,7 +50,10 @@ object VineLaunch {
         val store = VineStore(ctx)
         val clone = store.load().firstOrNull { it.id == cloneId } ?: return null
         VineHost.resetSteps()
-        if (VineHost.slot >= 0) VineHost.spoofProcessName(clone.pkg, clone.id)
+        if (VineHost.slot >= 0) {
+            VineHost.spoofProcessName(clone.pkg, clone.id)
+            VineSystemHooks.installPackageManagerGuard(clone.pkg)
+        }
         return try {
             VineRuntime.load(ctx, store, clone, fresh = false) { VineHost.logStep(store, clone, it) }
         } catch (t: Throwable) {

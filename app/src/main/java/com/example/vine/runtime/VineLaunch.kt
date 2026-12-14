@@ -43,6 +43,18 @@ object VineLaunch {
             .putExtra(X_CLONE, cloneId).putExtra(X_CLS, cls).putExtra(X_TOKEN, token)
     }
 
+    /** One line per launch milestone, so a process that dies or hangs still shows how far it got. */
+    private fun boot(cloneId: String, msg: String) {
+        try {
+            VineReports.append(
+                VineStore(VineHost.app), cloneId, "boot.txt",
+                (System.currentTimeMillis() % 100000).toString() + " " + msg +
+                    " slot=" + VineHost.slot + " pid=" + android.os.Process.myPid(),
+            )
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun ensureLoaded(cloneId: String): VineApp? {
         VineRuntime.get(cloneId)?.let { return it }
         VineHost.currentClone = cloneId
@@ -66,11 +78,16 @@ object VineLaunch {
         if (intent == null) return null
         val cloneId = intent.getStringExtra(X_CLONE) ?: return null
         VineHost.currentClone = cloneId
-        val app = ensureLoaded(cloneId) ?: return null
+        boot(cloneId, "newActivity")
+        val app = ensureLoaded(cloneId)
+        boot(cloneId, if (app == null) "load failed" else "loaded")
+        if (app == null) return null
         val raw = intent.getStringExtra(X_CLS)?.takeIf { it.isNotEmpty() } ?: app.launcherClass ?: return null
         val cls = app.activityInfo(raw)?.targetActivity ?: raw
         // Many apps need their Application ready before an Activity object can even be constructed
+        boot(cloneId, "starting app")
         ensureApplication(app)
+        boot(cloneId, "app started")
         return try {
             app.loader.loadClass(cls).getDeclaredConstructor().apply { isAccessible = true }.newInstance() as Activity
         } catch (t: Throwable) {

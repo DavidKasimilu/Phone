@@ -5,6 +5,15 @@ import android.content.Context
 
 /** Picks which clone process (slot) a clone runs in. Reuses its slot while it is still running. */
 object VineSlots {
+    /** True when this clone's process is still alive, so a second tap must not wipe its logs. */
+    fun runsClone(ctx: Context, cloneId: String): Boolean {
+        val prefs = ctx.getSharedPreferences("vine_slots", Context.MODE_PRIVATE)
+        val am = ctx.getSystemService(ActivityManager::class.java)
+        val running = am?.runningAppProcesses.orEmpty()
+            .map { VineHost.slotOf(it.processName) }.filter { it >= 0 }.toSet()
+        return (0 until VineHost.SLOTS).any { it in running && prefs.getString("s$it", null) == cloneId }
+    }
+
     @Synchronized
     fun pick(ctx: Context, cloneId: String): Int? {
         val prefs = ctx.getSharedPreferences("vine_slots", Context.MODE_PRIVATE)

@@ -78,6 +78,7 @@ object VineHost {
             previous?.uncaughtException(thread, error)
         }
         installMainThreadGuard()
+        VineWatchdog.start()
     }
 
     /**

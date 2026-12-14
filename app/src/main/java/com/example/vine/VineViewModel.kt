@@ -110,12 +110,14 @@ class VineViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun open(clone: VineClone, start: (Intent) -> Unit) {
         val app = getApplication<android.app.Application>()
+        val alreadyRunning = com.example.vine.runtime.VineSlots.runsClone(app, clone.id)
         val slot = com.example.vine.runtime.VineSlots.pick(app, clone.id)
         if (slot == null) {
             _error.value = VineError.BUSY
             return
         }
-        com.example.vine.runtime.VineReports.clear(store, clone.id)
+        // Keep the logs of a launch that is still running; only a fresh start begins a fresh log
+        if (!alreadyRunning) com.example.vine.runtime.VineReports.clear(store, clone.id)
         _probe.value = null
         start(VineLaunch.processIntent(app.packageName, slot, clone.id))
     }

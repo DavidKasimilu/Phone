@@ -144,7 +144,7 @@ object VineRuntime {
         val res = stage(log, ProbeId.RESOURCES) {
             val r = buildResources(host, pm, info, apks)
             val label = if (info.labelRes != 0) r.getString(info.labelRes) else clone.label
-            r to label
+            r to (label + " | " + assetNames(r))
         }
 
         val guest = VineGuest(clone.id, clone.pkg, info, loader, res, sandbox, extDir, apks.map { it.path })
@@ -152,6 +152,17 @@ object VineRuntime {
         val app = VineApp(clone, info, loader, res, guest, context, nat.abi, apks, parsed.activities, parsed.providers, parsed.services, launcher)
         synchronized(this) { loaded[clone.id] = app }
         return app
+    }
+
+    private fun assetNames(r: Resources): String = try {
+        val m = AssetManager::class.java.getDeclaredMethod("getApkAssets").apply { isAccessible = true }
+        val list = (m.invoke(r.assets) as Array<*>).mapNotNull { a ->
+            a?.javaClass?.getDeclaredMethod("getDebugName")?.apply { isAccessible = true }
+                ?.invoke(a)?.toString()?.substringAfterLast('/')
+        }
+        list.size.toString() + " assets: " + list.joinToString(",").take(160)
+    } catch (t: Throwable) {
+        "assets ?"
     }
 
     private fun hasDex(apk: File): Boolean = ZipFile(apk).use { it.getEntry("classes.dex") != null }

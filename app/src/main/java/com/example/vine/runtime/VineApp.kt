@@ -74,6 +74,10 @@ class VineApp(
             } catch (t: Throwable) {
                 // A broken provider should not stop the app from starting
                 Log.w("Vine", "provider ${pi.name} failed", t)
+                VineReports.append(
+                    com.example.vine.VineStore(VineHost.app), clone.id, "swallowed.txt",
+                    "provider " + pi.name + " failed:\n" + Log.getStackTraceString(t).take(900),
+                )
             }
         }
     }

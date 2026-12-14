@@ -52,7 +52,32 @@ class VineContext(
     private val inflater: LayoutInflater by lazy { LayoutInflater.from(baseContext).cloneInContext(this) }
 
     // ---- identity, code, resources ---------------------------------------------------------
-    override fun getPackageName(): String = g.pkg
+    /**
+     * The clone's own code sees the clone's package name. Android's own classes (notifications,
+     * windows, permissions ...) must see the Phone app's real name, or the system refuses the
+     * call because that name does not match this process's identity.
+     */
+    override fun getPackageName(): String = if (askedByFramework()) baseContext.packageName else g.pkg
+
+    private fun askedByFramework(): Boolean {
+        for (f in Throwable().stackTrace) {
+            when (f.className) {
+                "com.example.vine.runtime.VineContext",
+                "android.content.ContextWrapper",
+                "android.view.ContextThemeWrapper",
+                "android.app.Activity",
+                "android.app.Service",
+                "android.app.Application" -> continue
+                // Building an Intent(context, Class) asks on behalf of the clone's own code
+                "android.content.ComponentName",
+                "android.content.Intent" -> return false
+            }
+            val c = f.className
+            return c.startsWith("android.") || c.startsWith("com.android.") ||
+                c.startsWith("java.") || c.startsWith("dalvik.") || c.startsWith("libcore.")
+        }
+        return false
+    }
     override fun getApplicationInfo(): ApplicationInfo = g.info
     override fun getPackageCodePath(): String = g.info.sourceDir
     override fun getPackageResourcePath(): String = g.info.sourceDir

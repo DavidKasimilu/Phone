@@ -49,7 +49,7 @@ object VineHost {
                 currentClone?.let {
                     VineReports.write(
                         VineStore(app), it, "crash.txt",
-                        "thread ${thread.name}\n" + Log.getStackTraceString(error),
+                        "thread ${thread.name}\n" + Log.getStackTraceString(error) + diagnose(error),
                     )
                 }
             } catch (_: Throwable) {
@@ -64,6 +64,21 @@ object VineHost {
      * does not know the clone's package name. Those failures are not needed for the app to run,
      * so they are logged and skipped instead of killing the clone. Everything else still crashes.
      */
+    /** If the crash is a missing resource, say whether the clone's resources really lack it. */
+    private fun diagnose(error: Throwable): String = try {
+        val hex = generateSequence<Throwable>(error) { it.cause }.take(6)
+            .mapNotNull { Regex("#0x([0-9a-fA-F]+)").find(it.message ?: "")?.groupValues?.get(1) }
+            .firstOrNull()
+        val app = currentClone?.let { VineRuntime.get(it) }
+        if (hex == null || app == null) "" else {
+            val name = try { app.resources.getResourceName(hex.toLong(16).toInt()) } catch (_: Throwable) { null }
+            val files = app.apks.joinToString { it.name + ":" + it.length() / 1024 + "k" }
+            "\nresource 0x" + hex + " in clone resources: " + (name ?: "NOT FOUND") + "\napks: " + files + "\n"
+        }
+    } catch (_: Throwable) {
+        ""
+    }
+
     private fun installMainThreadGuard() {
         Handler(Looper.getMainLooper()).post {
             while (true) {

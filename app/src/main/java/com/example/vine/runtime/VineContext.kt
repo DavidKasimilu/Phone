@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
+import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.database.DatabaseErrorHandler
@@ -27,6 +28,7 @@ class VineGuest(
     val resources: Resources,
     val dataDir: File,
     val extDir: File,
+    val apks: List<String> = emptyList(),
 ) {
     @Volatile var application: Application? = null
     val prefs = HashMap<String, SharedPreferences>()
@@ -84,8 +86,18 @@ class VineContext(
 
     override fun createConfigurationContext(overrideConfiguration: Configuration): Context {
         val cfg = Configuration(res.configuration).apply { updateFrom(overrideConfiguration) }
-        @Suppress("DEPRECATION")
-        val r = Resources(res.assets, res.displayMetrics, cfg)
+        // A private AssetManager: changing the configuration must not alter the clone's main resources
+        val r = try {
+            val am = AssetManager::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+            val add = AssetManager::class.java.getDeclaredMethod("addAssetPath", String::class.java)
+                .apply { isAccessible = true }
+            g.apks.forEach { add.invoke(am, it) }
+            @Suppress("DEPRECATION")
+            Resources(am, res.displayMetrics, cfg)
+        } catch (t: Throwable) {
+            @Suppress("DEPRECATION")
+            Resources(res.assets, res.displayMetrics, cfg)
+        }
         return VineContext(baseContext, g, r)
     }
 

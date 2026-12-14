@@ -2,6 +2,8 @@ package com.example.vine.runtime
 
 import android.app.Application
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.example.vine.VineClone
 import com.example.vine.VineStore
@@ -53,6 +55,71 @@ object VineHost {
             } catch (_: Throwable) {
             }
             previous?.uncaughtException(thread, error)
+        }
+        installMainThreadGuard()
+    }
+
+    /**
+     * Google Play services calls made on the main thread fail inside a clone because the system
+     * does not know the clone's package name. Those failures are not needed for the app to run,
+     * so they are logged and skipped instead of killing the clone. Everything else still crashes.
+     */
+    private fun installMainThreadGuard() {
+        Handler(Looper.getMainLooper()).post {
+            while (true) {
+                try {
+                    Looper.loop()
+                } catch (t: Throwable) {
+                    if (!isSwallowable(t)) throw t
+                    try {
+                        currentClone?.let {
+                            VineReports.append(
+                                VineStore(app), it, "swallowed.txt",
+                                "ignored on main thread:\n" + Log.getStackTraceString(t).take(1500),
+                            )
+                        }
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        }
+    }
+
+    private fun isSwallowable(t: Throwable): Boolean {
+        var c: Throwable? = t
+        var n = 0
+        while (c != null && n++ < 6) {
+            if (c.message?.contains("Unknown calling package name") == true) return true
+            val fromGoogle = c.stackTrace.take(8).any { f ->
+                val src = f.fileName ?: ""
+                f.className.startsWith("com.google.android.gms") ||
+                    f.className.startsWith("com.google.firebase") ||
+                    src.contains("com.google.android.gms")
+            }
+            if (fromGoogle) return true
+            c = c.cause
+        }
+        return false
+    }
+
+    /**
+     * Many apps only start their real setup in their "main process", which they detect by
+     * comparing the process name with their own package name. Make the clone process look like it.
+     */
+    fun spoofProcessName(pkg: String) {
+        try {
+            val at = Class.forName("android.app.ActivityThread")
+            val thread = at.getDeclaredMethod("currentActivityThread").apply { isAccessible = true }.invoke(null)
+            val bound = at.getDeclaredField("mBoundApplication").apply { isAccessible = true }.get(thread)
+            bound.javaClass.getDeclaredField("processName").apply { isAccessible = true }.set(bound, pkg)
+        } catch (t: Throwable) {
+            Log.w("Vine", "process name not spoofed", t)
+        }
+        try {
+            android.os.Process::class.java.getDeclaredMethod("setArgV0", String::class.java)
+                .apply { isAccessible = true }.invoke(null, pkg)
+        } catch (t: Throwable) {
+            Log.w("Vine", "argv0 not set", t)
         }
     }
 

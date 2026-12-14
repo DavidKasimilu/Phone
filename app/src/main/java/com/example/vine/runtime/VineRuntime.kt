@@ -147,7 +147,7 @@ object VineRuntime {
             r to label
         }
 
-        val guest = VineGuest(clone.id, clone.pkg, info, loader, res, sandbox, extDir)
+        val guest = VineGuest(clone.id, clone.pkg, info, loader, res, sandbox, extDir, apks.map { it.path })
         val context = VineContext(host, guest)
         val app = VineApp(clone, info, loader, res, guest, context, nat.abi, apks, parsed.activities, parsed.providers, parsed.services, launcher)
         synchronized(this) { loaded[clone.id] = app }

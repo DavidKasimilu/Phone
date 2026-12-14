@@ -122,7 +122,17 @@ class VineViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Launch report and last crash trace of a clone, as text. */
     fun logs(id: String): String =
-        com.example.vine.runtime.VineReports.read(store, id) + "\n" + VineExit.recent(getApplication())
+        com.example.vine.runtime.VineReports.read(store, id) + "\n" +
+            com.example.vine.runtime.VineReports.readGlobal(store) + "\n" +
+            VineExit.recent(getApplication())
+
+    /** Gathers every log source off the main thread, then hands the text over. */
+    fun collectLogs(id: String, done: (String) -> Unit) {
+        viewModelScope.launch {
+            val text = withContext(Dispatchers.IO) { logs(id) + "\n" + VineLogcat.recent() }
+            done(text)
+        }
+    }
 
     fun clearError() {
         _error.value = null

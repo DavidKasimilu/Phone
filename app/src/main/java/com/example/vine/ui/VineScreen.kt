@@ -329,10 +329,12 @@ private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> U
                         IconButton(onClick = { vm.probe(clone, deep = false) }) { Icon(Icons.Filled.Science, null) }
                         // Copy the clone's launch report and last crash trace
                         IconButton(onClick = {
-                            val text = vm.logs(clone.id).ifBlank { "no logs yet" }
-                            val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                            cm?.setPrimaryClip(android.content.ClipData.newPlainText("vine", "Vine logs: " + clone.label + "\n" + text))
-                            Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
+                            vm.collectLogs(clone.id) { raw ->
+                                val text = raw.ifBlank { "no logs yet" }
+                                val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                                cm?.setPrimaryClip(android.content.ClipData.newPlainText("vine", "Vine logs: " + clone.label + "\n" + text))
+                                Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
+                            }
                         }) { Icon(Icons.Filled.BugReport, null) }
                         IconButton(
                             onClick = {

@@ -19,6 +19,18 @@ object VineReports {
         }
     }
 
+    /** Last crash in any clone process, even one that happened before a clone was identified. */
+    fun writeGlobal(store: VineStore, text: String) {
+        runCatching { File(store.root, "last_crash.txt").writeText(text.take(8000)) }
+    }
+
+    fun readGlobal(store: VineStore): String {
+        val f = File(store.root, "last_crash.txt")
+        if (!f.exists()) return ""
+        val age = (System.currentTimeMillis() - f.lastModified()) / 1000
+        return "== last crash in any clone process (" + age + "s ago)\n" + f.readText()
+    }
+
     fun clear(store: VineStore, id: String) {
         file(store, id, "report.txt").delete()
         file(store, id, "crash.txt").delete()

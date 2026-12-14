@@ -68,6 +68,13 @@ object VineHost {
                 }
             } catch (_: Throwable) {
             }
+            try {
+                VineReports.writeGlobal(
+                    VineStore(app),
+                    "clone=" + currentClone + " slot=" + slot + " thread=" + thread.name + "\n" + Log.getStackTraceString(error),
+                )
+            } catch (_: Throwable) {
+            }
             previous?.uncaughtException(thread, error)
         }
         installMainThreadGuard()

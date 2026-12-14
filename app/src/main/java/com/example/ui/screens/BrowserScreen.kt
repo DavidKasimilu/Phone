@@ -774,7 +774,7 @@ fun BrowserScreen(
                         )
                     }
 
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = !contentVisible && loadError == null,
                         enter = fadeIn(tween(120)),
                         exit = fadeOut(tween(220))

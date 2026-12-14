@@ -93,6 +93,7 @@ import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.FolderOpen
@@ -117,6 +118,7 @@ import com.example.ui.screens.KeypadScreen
 import com.example.ui.screens.MessagesScreen
 import com.example.ui.screens.MusicPlayerScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.vine.ui.VineScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.viewmodel.XenoTab
 import com.example.ui.viewmodel.XenoViewModel
@@ -988,7 +990,9 @@ fun XenoApp(
 
         // ---- App drawer: floating round button + square scrollable modal -------------------------
         var showAppDrawer by rememberSaveable { mutableStateOf(false) }
+        var showVine by rememberSaveable { mutableStateOf(false) }
         val fabVisible = !showAppDrawer &&
+            !showVine &&
             !uiState.isAppAlertsDrawerOpen &&
             uiState.activeChatThread == null &&
             !uiState.showCameraApp &&
@@ -1021,6 +1025,14 @@ fun XenoApp(
                         },
                         DrawerEntry("settings", "Settings", 0, glyph(Icons.Filled.Settings, Color(0xFF607D8B), Color(0xFF455A64), "Settings")) {
                             viewModel.selectTab(XenoTab.SETTINGS)
+                        }
+                    )
+                ),
+                DrawerSection(
+                    title = "Vine",
+                    entries = listOf(
+                        DrawerEntry("vine", "Vine", 0, glyph(Icons.Filled.Eco, Color(0xFF43A047), Color(0xFF1B5E20), "Vine")) {
+                            showVine = true
                         }
                     )
                 ),
@@ -1092,6 +1104,14 @@ fun XenoApp(
                 modifier = Modifier.zIndex(20f)
             )
         }
+        // Vine: in-app app cloner (full-screen, closes back to wherever the user was)
+        if (showVine) {
+            VineScreen(
+                onClose = { showVine = false },
+                modifier = Modifier.fillMaxSize().zIndex(26f)
+            )
+        }
+
         AppDrawerModal(
             visible = showAppDrawer,
             sections = drawerSections,

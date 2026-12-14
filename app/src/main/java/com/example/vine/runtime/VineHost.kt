@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.webkit.WebView
 import com.example.vine.VineClone
 import com.example.vine.VineStore
 
@@ -43,8 +44,21 @@ object VineHost {
         } catch (t: Throwable) {
             Log.e("Vine", "clone process init failed", t)
         }
+        // Two processes may not share one WebView data folder; give each clone process its own
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                WebView.setDataDirectorySuffix("vine$slot")
+            } catch (t: Throwable) {
+                Log.w("Vine", "webview suffix not set", t)
+            }
+        }
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            // Google Play services failures on a background thread end that thread only, not the clone
+            if (thread !== Looper.getMainLooper().thread && isSwallowable(error)) {
+                record(error, "ignored on background thread " + thread.name)
+                return@setDefaultUncaughtExceptionHandler
+            }
             try {
                 currentClone?.let {
                     VineReports.write(
@@ -77,6 +91,15 @@ object VineHost {
         }
     } catch (_: Throwable) {
         ""
+    }
+
+    private fun record(t: Throwable, title: String) {
+        try {
+            currentClone?.let {
+                VineReports.append(VineStore(app), it, "swallowed.txt", title + ":\n" + Log.getStackTraceString(t).take(1500))
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     private fun installMainThreadGuard() {
@@ -121,7 +144,7 @@ object VineHost {
      * Many apps only start their real setup in their "main process", which they detect by
      * comparing the process name with their own package name. Make the clone process look like it.
      */
-    fun spoofProcessName(pkg: String) {
+    fun spoofProcessName(pkg: String, cloneId: String) {
         try {
             val at = Class.forName("android.app.ActivityThread")
             val thread = at.getDeclaredMethod("currentActivityThread").apply { isAccessible = true }.invoke(null)
@@ -135,6 +158,11 @@ object VineHost {
                 .apply { isAccessible = true }.invoke(null, pkg)
         } catch (t: Throwable) {
             Log.w("Vine", "argv0 not set", t)
+        }
+        try {
+            val now = Application.getProcessName() + if (Build.VERSION.SDK_INT >= 33) " / " + android.os.Process.myProcessName() else ""
+            VineReports.append(VineStore(app), cloneId, "swallowed.txt", "diag: process name now " + now)
+        } catch (_: Throwable) {
         }
     }
 

@@ -121,7 +121,8 @@ class VineViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Launch report and last crash trace of a clone, as text. */
-    fun logs(id: String): String = com.example.vine.runtime.VineReports.read(store, id)
+    fun logs(id: String): String =
+        com.example.vine.runtime.VineReports.read(store, id) + "\n" + VineExit.recent(getApplication())
 
     fun clearError() {
         _error.value = null

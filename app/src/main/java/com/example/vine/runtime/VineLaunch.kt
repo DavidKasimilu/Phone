@@ -50,7 +50,7 @@ object VineLaunch {
         val store = VineStore(ctx)
         val clone = store.load().firstOrNull { it.id == cloneId } ?: return null
         VineHost.resetSteps()
-        if (VineHost.slot >= 0) VineHost.spoofProcessName(clone.pkg)
+        if (VineHost.slot >= 0) VineHost.spoofProcessName(clone.pkg, clone.id)
         return try {
             VineRuntime.load(ctx, store, clone, fresh = false) { VineHost.logStep(store, clone, it) }
         } catch (t: Throwable) {
@@ -83,6 +83,9 @@ object VineLaunch {
         try {
             app.createApplication()
             VineHost.logStep(store, app.clone, ProbeStep(ProbeId.APP, true, "onCreate ok"))
+            app.application?.let {
+                VineResAdopt.scan(it, android.app.Application::class.java, app.guest.resources, VineHost.app.applicationInfo.sourceDir)
+            }
         } catch (t: Throwable) {
             VineHost.logStep(store, app.clone, ProbeStep(ProbeId.APP, false, t.brief()))
             // Fail loudly: only this clone process stops, the Phone app is unaffected
@@ -132,8 +135,26 @@ object VineLaunch {
             if (ai != null && ai.screenOrientation != -1) {
                 runCatching { activity.requestedOrientation = ai.screenOrientation }
             }
+            adoptHostResources(activity, g)
         } catch (t: Throwable) {
             Log.e(TAG, "prepare failed for ${activity.javaClass.name}", t)
+        }
+    }
+
+    private fun adoptHostResources(activity: Activity, g: VineGuest) {
+        try {
+            val hostApk = VineHost.app.applicationInfo.sourceDir
+            var fixed = VineResAdopt.scan(activity, Activity::class.java, g.resources, hostApk)
+            if (VineResAdopt.adopt(activity.resources, g.resources, hostApk)) fixed++
+            if (VineResAdopt.adopt(activity.layoutInflater.context.resources, g.resources, hostApk)) fixed++
+            if (fixed > 0) {
+                VineReports.append(
+                    VineStore(VineHost.app), g.cloneId, "swallowed.txt",
+                    "diag: re-pointed " + fixed + " host resources in " + activity.javaClass.name,
+                )
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "adoptHostResources failed", t)
         }
     }
 

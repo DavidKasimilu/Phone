@@ -135,10 +135,21 @@ object VineRuntime {
             val appCls = info.className ?: "android.app.Application"
             Class.forName(appCls, false, cl)
             // The launcher is often an <activity-alias>; load the real screen it points to
-            val rawLauncher = pm.getLaunchIntentForPackage(clone.pkg)?.component?.className
+            val rawLauncher = VineManifest.launcher(apks[0], clone.pkg)
+                ?: pm.getLaunchIntentForPackage(clone.pkg)?.component?.className
             launcher = rawLauncher?.let { parsed.activities[it]?.targetActivity ?: it }
-            launcher?.let { Class.forName(it, false, cl) }
-            cl to (appCls.substringAfterLast('.') + if (launcher != null) " + launcher" else "")
+            // Some apps (Facebook and Instagram Lite) load their screens from extra code files only
+            // after they have started, so a launcher class that is not there yet is not an error.
+            var late = false
+            launcher?.let {
+                try {
+                    Class.forName(it, false, cl)
+                } catch (_: ClassNotFoundException) {
+                    late = true
+                }
+            }
+            val tag = if (launcher == null) "" else if (late) " + launcher (late)" else " + launcher"
+            cl to (appCls.substringAfterLast('.') + tag)
         }
 
         val res = stage(log, ProbeId.RESOURCES) {

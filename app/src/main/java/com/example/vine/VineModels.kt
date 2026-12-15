@@ -49,5 +49,6 @@ class VineException(val error: VineError, cause: Throwable? = null) : Exception(
 object VineEngine {
     /** Vine's runtime targets Android 14 (API 34) first. Higher versions are added in a later phase. */
     const val TARGET_SDK = 34
-    val runtimeSupported: Boolean get() = Build.VERSION.SDK_INT == TARGET_SDK
+    /** Built and tested on Android 14. Newer versions are allowed to try, but are untested. */
+    val runtimeSupported: Boolean get() = Build.VERSION.SDK_INT >= TARGET_SDK
 }

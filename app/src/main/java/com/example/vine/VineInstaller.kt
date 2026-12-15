@@ -82,4 +82,59 @@ object VineInstaller {
             throw e
         }
     }
+
+    /** Re-copies the installed app's files into an existing clone and keeps its data. */
+    suspend fun refresh(
+        ctx: Context,
+        store: VineStore,
+        clone: VineClone,
+        onProgress: (Float) -> Unit,
+    ): VineClone = withContext(Dispatchers.IO) {
+        val pm = ctx.packageManager
+        val ai = try {
+            pm.getApplicationInfo(clone.pkg, 0)
+        } catch (e: Exception) {
+            throw VineException(VineError.FAILED, e)
+        }
+        val pi = pm.getPackageInfo(clone.pkg, 0)
+        val files = (listOf(ai.sourceDir) + (ai.splitSourceDirs?.toList() ?: emptyList())).map { File(it) }
+        val total = files.sumOf { it.length() }.coerceAtLeast(1L)
+        if (store.root.usableSpace < total + 64L * 1024 * 1024) throw VineException(VineError.SPACE)
+
+        val staging = File(store.cloneDir(clone.id), "apk_new")
+        staging.deleteRecursively()
+        staging.mkdirs()
+        try {
+            var done = 0L
+            val buf = ByteArray(256 * 1024)
+            files.forEachIndexed { i, src ->
+                val dst = File(staging, if (i == 0) "base.apk" else src.name)
+                src.inputStream().use { input ->
+                    dst.outputStream().use { out ->
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            done += n
+                            onProgress(done.toFloat() / total)
+                            ensureActive()
+                        }
+                    }
+                }
+                dst.setReadOnly()
+            }
+            store.apkDir(clone.id).deleteRecursively()
+            File(store.cloneDir(clone.id), "lib").deleteRecursively()
+            if (!staging.renameTo(store.apkDir(clone.id))) throw VineException(VineError.FAILED)
+        } catch (e: Throwable) {
+            staging.deleteRecursively()
+            throw e
+        }
+        clone.copy(
+            versionName = pi.versionName ?: "",
+            versionCode = PackageInfoCompat.getLongVersionCode(pi),
+            sizeBytes = total,
+            splits = files.size - 1,
+        )
+    }
 }

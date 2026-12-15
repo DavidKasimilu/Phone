@@ -1,9 +1,6 @@
 # Vine roadmap (Android 14 first)
 
-1. **Foundation**: done.
-2. **Runtime core**: done.
-3. **Launch inside the Phone app**: done.
-4. **Isolation**: done (this drop). One process per clone (up to 5 at once), crash and launch reports, clone services run inside the clone process.
-5. **Make real apps work**: driven by the crash reports from WhatsApp and Kilimall. Expected: PackageManager and permission views, provider lookup, job scheduling, notifications, storage and path redirection, OBB and game data.
-6. **Compatibility**: Play Services and accounts, push, multiple clones of one app, popular games.
-7. **Polish and reach**: speed (ahead-of-time compile), background running, app lock, shortcuts, clone updates, Android 15+.
+1 to 6: done (foundation, runtime, in-app launch, isolation, light-game support, clone management).
+7. Done (this drop): lock Vine with your screen lock, per-game direction / fullscreen / keep-awake, search in the app picker, newer Android versions allowed to try (untested).
+   No home screen icons: clones only open from inside the Phone app.
+8. Later, if wanted: notifications from clones, faster start (needs the phone idle and charging so Android can optimise code), Google sign-in and billing (needs Play services support, hard), Android 15+ testing.

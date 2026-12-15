@@ -14,6 +14,24 @@ object VineSlots {
         return (0 until VineHost.SLOTS).any { it in running && prefs.getString("s$it", null) == cloneId }
     }
 
+    fun runningCloneIds(ctx: Context): Set<String> {
+        val prefs = ctx.getSharedPreferences("vine_slots", Context.MODE_PRIVATE)
+        val am = ctx.getSystemService(ActivityManager::class.java)
+        return am?.runningAppProcesses.orEmpty()
+            .map { VineHost.slotOf(it.processName) }.filter { it >= 0 }
+            .mapNotNull { prefs.getString("s$it", null) }.toSet()
+    }
+
+    /** Ends the clone's process. The clone's data stays. */
+    fun stop(ctx: Context, cloneId: String) {
+        val prefs = ctx.getSharedPreferences("vine_slots", Context.MODE_PRIVATE)
+        val am = ctx.getSystemService(ActivityManager::class.java) ?: return
+        for (p in am.runningAppProcesses.orEmpty()) {
+            val s = VineHost.slotOf(p.processName)
+            if (s >= 0 && prefs.getString("s$s", null) == cloneId) android.os.Process.killProcess(p.pid)
+        }
+    }
+
     @Synchronized
     fun pick(ctx: Context, cloneId: String): Int? {
         val prefs = ctx.getSharedPreferences("vine_slots", Context.MODE_PRIVATE)

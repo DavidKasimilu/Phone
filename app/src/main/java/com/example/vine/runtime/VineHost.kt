@@ -150,6 +150,12 @@ object VineHost {
             googlePrefixes.any { c.javaClass.name.startsWith(it) } || c.stackTrace.take(40).any { isGoogleFrame(it) }
         }
         if (security && google) return true
+        // Any SDK refused by the system purely because of the clone's package identity
+        val identityMessages = arrayOf(
+            "does not belong to uid", "Permission Denial", "not a member of uid",
+            "Unknown calling package", "cannot schedule job", "Attempt to change component state",
+        )
+        if (security && chain.any { c -> identityMessages.any { c.message?.contains(it) == true } }) return true
         return chain.any { c -> c.stackTrace.take(8).any { isGoogleFrame(it) } }
     }
 

@@ -159,8 +159,32 @@ object VineLaunch {
                 runCatching { activity.requestedOrientation = ai.screenOrientation }
             }
             adoptHostResources(activity, g)
+            applySettings(activity, g.cloneId)
         } catch (t: Throwable) {
             Log.e(TAG, "prepare failed for ${activity.javaClass.name}", t)
+        }
+    }
+
+    /** Per-clone choices made in Vine: screen direction, fullscreen, keep screen on. */
+    private fun applySettings(activity: Activity, cloneId: String) {
+        try {
+            val s = com.example.vine.VineSettings.load(VineStore(VineHost.app), cloneId)
+            when (s.orientation) {
+                1 -> activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                2 -> activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
+            if (s.keepAwake) activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (s.fullscreen && android.os.Build.VERSION.SDK_INT >= 30) {
+                // After the clone has set up its screen, so it cannot interfere with window setup
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    activity.window.insetsController?.let {
+                        it.hide(android.view.WindowInsets.Type.systemBars())
+                        it.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "settings not applied", t)
         }
     }
 

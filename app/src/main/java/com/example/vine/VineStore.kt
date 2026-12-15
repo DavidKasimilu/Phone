@@ -44,6 +44,13 @@ class VineStore(context: Context) {
         }
     }
 
+    /** Back to a fresh install: removes everything the clone saved, keeps the app files. */
+    fun clearData(id: String) {
+        dataDir(id).deleteRecursively()
+        File(cloneDir(id), "ext").deleteRecursively()
+        listOf("files", "cache", "code_cache", "databases", "shared_prefs").forEach { File(dataDir(id), it).mkdirs() }
+    }
+
     fun delete(id: String) {
         cloneDir(id).deleteRecursively()
     }

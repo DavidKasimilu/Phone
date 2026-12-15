@@ -12,6 +12,7 @@ import com.example.vine.runtime.VineLaunch
 import com.example.vine.runtime.VineRuntime
 import com.example.vine.runtime.VineProbe
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -135,6 +136,75 @@ class VineViewModel(app: Application) : AndroidViewModel(app) {
             done(text)
         }
     }
+
+    private val _running = MutableStateFlow<Set<String>>(emptySet())
+    val running: StateFlow<Set<String>> = _running.asStateFlow()
+
+    fun refreshRunning() {
+        viewModelScope.launch {
+            _running.value = withContext(Dispatchers.IO) {
+                com.example.vine.runtime.VineSlots.runningCloneIds(getApplication())
+            }
+        }
+    }
+
+    fun stop(clone: VineClone) {
+        com.example.vine.runtime.VineSlots.stop(getApplication(), clone.id)
+        viewModelScope.launch {
+            delay(600)
+            refreshRunning()
+        }
+    }
+
+    fun clearData(clone: VineClone) {
+        viewModelScope.launch {
+            com.example.vine.runtime.VineSlots.stop(getApplication(), clone.id)
+            delay(500)
+            withContext(Dispatchers.IO) {
+                store.clearData(clone.id)
+                com.example.vine.runtime.VineReports.clear(store, clone.id)
+            }
+            refreshRunning()
+        }
+    }
+
+    /** Re-copies the app's files from the installed original, keeping the clone's data. */
+    fun refresh(clone: VineClone) {
+        if (_busy.value != null) return
+        _busy.value = clone.pkg to 0f
+        viewModelScope.launch {
+            try {
+                com.example.vine.runtime.VineSlots.stop(getApplication(), clone.id)
+                delay(500)
+                val updated = VineInstaller.refresh(getApplication(), store, clone) { _busy.value = clone.pkg to it }
+                val next = _clones.value.map { if (it.id == clone.id) updated else it }
+                withContext(Dispatchers.IO) { store.save(next) }
+                _clones.value = next
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: VineException) {
+                _error.value = e.error
+            } catch (e: Exception) {
+                _error.value = VineError.FAILED
+            } finally {
+                _busy.value = null
+            }
+        }
+    }
+
+    private val prefs = getApplication<android.app.Application>()
+        .getSharedPreferences("vine_prefs", android.content.Context.MODE_PRIVATE)
+    private val _lock = MutableStateFlow(prefs.getBoolean("lock", false))
+    val lockEnabled: StateFlow<Boolean> = _lock.asStateFlow()
+
+    fun setLock(on: Boolean) {
+        _lock.value = on
+        prefs.edit().putBoolean("lock", on).apply()
+    }
+
+    fun settings(id: String): CloneSettings = VineSettings.load(store, id)
+
+    fun saveSettings(id: String, s: CloneSettings) = VineSettings.save(store, id, s)
 
     fun clearError() {
         _error.value = null

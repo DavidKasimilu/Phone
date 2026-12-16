@@ -14,6 +14,20 @@ object VineSlots {
         return (0 until VineHost.SLOTS).any { it in running && prefs.getString("s$it", null) == cloneId }
     }
 
+    /** Moves the running clone's task to the front. False when it has no task to show. */
+    fun bringToFront(ctx: Context, slot: Int): Boolean {
+        val am = ctx.getSystemService(ActivityManager::class.java) ?: return false
+        val name = "com.example.vine.VineStub$slot"
+        for (t in am.appTasks.orEmpty()) {
+            val info = try { t.taskInfo } catch (_: Throwable) { continue }
+            if (info.baseIntent.component?.className == name) {
+                t.moveToFront()
+                return true
+            }
+        }
+        return false
+    }
+
     fun runningCloneIds(ctx: Context): Set<String> {
         val prefs = ctx.getSharedPreferences("vine_slots", Context.MODE_PRIVATE)
         val am = ctx.getSystemService(ActivityManager::class.java)

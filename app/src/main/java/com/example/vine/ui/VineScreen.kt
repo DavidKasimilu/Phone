@@ -400,7 +400,7 @@ private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> U
                         IconButton(
                             onClick = {
                                 vm.open(clone) { intent ->
-                                    ctx.startActivity(intent)
+                                    if (intent != null) ctx.startActivity(intent)
                                     onDismiss()
                                 }
                             },

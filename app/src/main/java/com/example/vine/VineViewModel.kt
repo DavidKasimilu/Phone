@@ -109,12 +109,16 @@ class VineViewModel(app: Application) : AndroidViewModel(app) {
      * Opens a clone inside the Phone app. It runs in its own process, so a crash in the clone
      * cannot take the Phone app down. Reports and crash traces are written by that process.
      */
-    fun open(clone: VineClone, start: (Intent) -> Unit) {
+    fun open(clone: VineClone, start: (Intent?) -> Unit) {
         val app = getApplication<android.app.Application>()
         val alreadyRunning = com.example.vine.runtime.VineSlots.runsClone(app, clone.id)
         val slot = com.example.vine.runtime.VineSlots.pick(app, clone.id)
         if (slot == null) {
             _error.value = VineError.BUSY
+            return
+        }
+        if (alreadyRunning && com.example.vine.runtime.VineSlots.bringToFront(app, slot)) {
+            start(null)
             return
         }
         // Keep the logs of a launch that is still running; only a fresh start begins a fresh log

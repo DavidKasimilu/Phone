@@ -34,6 +34,7 @@ object VineLaunch {
     /** Used by the Phone app process: open a clone's launcher screen in clone process [slot]. */
     fun processIntent(hostPackage: String, slot: Int, cloneId: String): Intent =
         Intent().setClassName(hostPackage, stubName(slot)).putExtra(X_CLONE, cloneId).putExtra(X_CLS, "")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /** Used inside a clone process: open another screen of the clone. */
     private fun stubIntent(cloneId: String, cls: String, inner: Intent): Intent {
@@ -160,6 +161,7 @@ object VineLaunch {
             }
             adoptHostResources(activity, g)
             applySettings(activity, g.cloneId)
+            applyTaskDescription(activity, app)
         } catch (t: Throwable) {
             Log.e(TAG, "prepare failed for ${activity.javaClass.name}", t)
         }
@@ -185,6 +187,17 @@ object VineLaunch {
             }
         } catch (t: Throwable) {
             Log.w(TAG, "settings not applied", t)
+        }
+    }
+
+    /** Recents shows the game's own name and icon instead of the Phone app's. */
+    private fun applyTaskDescription(activity: Activity, app: VineApp) {
+        try {
+            val icon = android.graphics.BitmapFactory.decodeFile(VineStore(VineHost.app).iconFile(app.clone.id).path)
+            @Suppress("DEPRECATION")
+            activity.setTaskDescription(android.app.ActivityManager.TaskDescription(app.clone.label, icon))
+        } catch (t: Throwable) {
+            Log.w(TAG, "task description not set", t)
         }
     }
 

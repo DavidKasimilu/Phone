@@ -298,6 +298,7 @@
         <activity
             android:name="com.example.vine.VineStub0"
             android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0"
             android:exported="false"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode"
@@ -305,6 +306,7 @@
         <activity
             android:name="com.example.vine.VineStub1"
             android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1"
             android:exported="false"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode"
@@ -312,6 +314,7 @@
         <activity
             android:name="com.example.vine.VineStub2"
             android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2"
             android:exported="false"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode"
@@ -319,6 +322,7 @@
         <activity
             android:name="com.example.vine.VineStub3"
             android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3"
             android:exported="false"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode"
@@ -326,6 +330,7 @@
         <activity
             android:name="com.example.vine.VineStub4"
             android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4"
             android:exported="false"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode"

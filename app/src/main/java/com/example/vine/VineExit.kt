@@ -12,7 +12,7 @@ object VineExit {
         return try {
             val am = ctx.getSystemService(ActivityManager::class.java) ?: return ""
             val list = am.getHistoricalProcessExitReasons(ctx.packageName, 0, 10)
-                .filter { it.processName.contains(":v") }.take(3)
+                .take(6)
             if (list.isEmpty()) "" else "== exits\n" + list.joinToString("\n") { i ->
                 i.processName + " reason=" + reason(i.reason) + " status=" + i.status + " " +
                     (i.description ?: "") + " " + (System.currentTimeMillis() - i.timestamp) / 1000 + "s ago"

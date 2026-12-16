@@ -1,0 +1,199 @@
+package com.example.vine.runtime
+
+import android.app.Application
+import android.app.Instrumentation
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import android.content.pm.ProviderInfo
+import android.os.Handler
+import android.os.Process
+import android.util.Log
+import com.example.vine.VineSettings
+import com.example.vine.VineStore
+import java.lang.reflect.InvocationTargetException
+
+/**
+ * Engine 2 (experimental, opt-in per clone).
+ *
+ * Engine 1 patches a clone's screens after Android has already built them. Engine 2 instead
+ * launches the clone through Android's own app-loading path: the launch request for Vine's
+ * placeholder screen is rewritten into a launch of the clone's real screen, carrying the clone's
+ * own ApplicationInfo. Android then builds the clone's LoadedApk, class loader, resources,
+ * Application and screens exactly as it does for an installed app, so nothing the app builds
+ * early can end up reading the Phone app's files.
+ *
+ * Identity: the clone's ApplicationInfo gets the system uid. Android has a rule for system
+ * components that are loaded into another app's process: system-service calls then use the
+ * hosting app's real package name, while getPackageName() still answers with the clone's name.
+ * Vine's own context wrapper sits on top for folders, external storage and services.
+ */
+object VineEngine2 {
+    private const val TAG = "Vine"
+    private val byPackage = HashMap<String, VineApp>()
+    private val infos = HashMap<String, ApplicationInfo>()
+    @Volatile private var hooked = false
+
+    fun appFor(pkg: String?): VineApp? =
+        if (pkg == null) null else synchronized(byPackage) { byPackage[pkg] }
+
+    /** The real ContextImpl underneath any number of wrappers. */
+    fun realBase(ctx: Context): Context {
+        var c = ctx
+        var n = 0
+        while (c is ContextWrapper && n++ < 12) c = c.baseContext
+        return c
+    }
+
+    private fun ApplicationInfo.put(name: String, value: Any?) {
+        try {
+            ApplicationInfo::class.java.getDeclaredField(name).apply { isAccessible = true }.set(this, value)
+        } catch (t: Throwable) {
+            Log.w(TAG, "ApplicationInfo.$name not set", t)
+        }
+    }
+
+    /** The ApplicationInfo Android sees for this clone. */
+    fun infoFor(app: VineApp): ApplicationInfo = synchronized(infos) {
+        infos.getOrPut(app.clone.id) {
+            val sandbox = app.guest.dataDir.path
+            ApplicationInfo(app.info).apply {
+                uid = Process.SYSTEM_UID
+                dataDir = sandbox
+                put("deviceProtectedDataDir", sandbox)
+                put("credentialProtectedDataDir", sandbox)
+                app.abi?.let { put("primaryCpuAbi", it) }
+            }
+        }
+    }
+
+    /** Watches the launch requests Android sends to this process. */
+    @Synchronized
+    fun installLaunchHook() {
+        if (hooked) return
+        val at = Class.forName("android.app.ActivityThread")
+        val thread = at.getDeclaredMethod("currentActivityThread").apply { isAccessible = true }.invoke(null)
+        val handler = at.getDeclaredField("mH").apply { isAccessible = true }.get(thread) as Handler
+        val callbackField = Handler::class.java.getDeclaredField("mCallback").apply { isAccessible = true }
+        val previous = callbackField.get(handler) as Handler.Callback?
+        val executeTransaction = Class.forName("android.app.ActivityThread\$H")
+            .getDeclaredField("EXECUTE_TRANSACTION").apply { isAccessible = true }.getInt(null)
+        callbackField.set(handler, Handler.Callback { msg ->
+            if (msg.what == executeTransaction) {
+                try {
+                    rewriteTransaction(msg.obj)
+                } catch (t: Throwable) {
+                    Log.e(TAG, "engine 2 launch rewrite failed", t)
+                }
+            }
+            previous?.handleMessage(msg) ?: false
+        })
+        hooked = true
+    }
+
+    /** Turns "open Vine's placeholder" into "open the clone's real screen" for engine 2 clones. */
+    private fun rewriteTransaction(tx: Any?) {
+        if (tx == null) return
+        val callbacks = tx.javaClass.getDeclaredMethod("getCallbacks").apply { isAccessible = true }
+            .invoke(tx) as? List<*> ?: return
+        for (item in callbacks) {
+            if (item == null || item.javaClass.name != "android.app.servertransaction.LaunchActivityItem") continue
+            val intentField = item.javaClass.getDeclaredField("mIntent").apply { isAccessible = true }
+            val infoField = item.javaClass.getDeclaredField("mInfo").apply { isAccessible = true }
+            val stub = intentField.get(item) as? Intent ?: continue
+            val cloneId = stub.getStringExtra(VineLaunch.X_CLONE) ?: continue
+            if (!VineSettings.load(VineStore(VineHost.app), cloneId).engine2) continue
+
+            VineHost.currentClone = cloneId
+            val vine = VineLaunch.ensureLoaded(cloneId) ?: continue
+            val raw = stub.getStringExtra(VineLaunch.X_CLS)?.takeIf { it.isNotEmpty() } ?: vine.launcherClass ?: continue
+            val cls = vine.activityInfo(raw)?.targetActivity ?: raw
+            val activityInfo = vine.activityInfo(cls) ?: vine.activityInfo(raw) ?: continue
+
+            val inner = VineLaunch.pendingIntent(stub.getLongExtra(VineLaunch.X_TOKEN, -1L))
+                ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            inner.setClassName(vine.guest.pkg, cls)
+
+            val e2 = infoFor(vine)
+            val copy = ActivityInfo(activityInfo).apply { applicationInfo = e2 }
+            synchronized(byPackage) { byPackage[vine.guest.pkg] = vine }
+            vine.engine2 = true
+            intentField.set(item, inner)
+            infoField.set(item, copy)
+            VineReports.append(VineStore(VineHost.app), cloneId, "boot.txt", "engine2 launch -> $cls")
+        }
+    }
+
+    /**
+     * Many apps need their Application to exist before a screen object can even be constructed.
+     * Android creates the Application right after the screen object, so do it one step earlier.
+     */
+    @JvmStatic
+    fun beforeNewActivity(intent: Intent?) {
+        val pkg = intent?.component?.packageName ?: return
+        val vine = appFor(pkg) ?: return
+        if (vine.guest.application != null) return
+        val store = VineStore(VineHost.app)
+        try {
+            val at = Class.forName("android.app.ActivityThread")
+            val thread = at.getDeclaredMethod("currentActivityThread").apply { isAccessible = true }.invoke(null)
+            val compatClass = Class.forName("android.content.res.CompatibilityInfo")
+            val compat = compatClass.getDeclaredField("DEFAULT_COMPATIBILITY_INFO").apply { isAccessible = true }.get(null)
+            val loadedApk = at.getDeclaredMethod("getPackageInfoNoCheck", ApplicationInfo::class.java, compatClass)
+                .apply { isAccessible = true }.invoke(thread, infoFor(vine), compat)!!
+            val instrumentation = at.getDeclaredMethod("getInstrumentation").apply { isAccessible = true }.invoke(thread)
+            loadedApk.javaClass.getDeclaredMethod(
+                "makeApplication", Boolean::class.javaPrimitiveType, Instrumentation::class.java,
+            ).apply { isAccessible = true }.invoke(loadedApk, false, instrumentation)
+            VineHost.logStep(store, vine.clone, ProbeStep(ProbeId.APP, true, "engine 2 onCreate ok"))
+        } catch (t: Throwable) {
+            val cause = if (t is InvocationTargetException && t.cause != null) t.cause!! else t
+            VineHost.logStep(store, vine.clone, ProbeStep(ProbeId.APP, false, cause.brief()))
+            throw RuntimeException("clone app failed to start (engine 2)", cause)
+        }
+    }
+
+    /** Runs just before the clone's Application.onCreate: wraps its context and starts its providers. */
+    @JvmStatic
+    fun beforeApplicationCreate(app: Application) {
+        val vine = appFor(app.packageName) ?: return
+        val g = vine.guest
+        if (g.application != null) return
+        g.application = app
+        g.loader = app.classLoader
+        val real = app.baseContext
+        g.resources = real.resources
+        try {
+            val field = ContextWrapper::class.java.getDeclaredField("mBase").apply { isAccessible = true }
+            field.set(app, VineContext(real, g, real.resources))
+        } catch (t: Throwable) {
+            Log.w(TAG, "application context not wrapped", t)
+        }
+        installProviders(vine, app)
+    }
+
+    /** Providers are installed through Android's own routine, so the clone's own lookups find them locally. */
+    private fun installProviders(vine: VineApp, app: Application) {
+        val store = VineStore(VineHost.app)
+        try {
+            val e2 = infoFor(vine)
+            val at = Class.forName("android.app.ActivityThread")
+            val thread = at.getDeclaredMethod("currentActivityThread").apply { isAccessible = true }.invoke(null)
+            val install = at.getDeclaredMethod("installContentProviders", Context::class.java, List::class.java)
+                .apply { isAccessible = true }
+            for (p in vine.providers.filter { it.enabled }.sortedByDescending { it.initOrder }) {
+                try {
+                    val copy = ProviderInfo(p).apply { applicationInfo = e2 }
+                    install.invoke(thread, app, listOf(copy))
+                } catch (t: Throwable) {
+                    val cause = if (t is InvocationTargetException && t.cause != null) t.cause!! else t
+                    VineReports.append(store, vine.clone.id, "swallowed.txt", "provider " + p.name + " failed:\n" + cause.brief(6))
+                }
+            }
+        } catch (t: Throwable) {
+            VineReports.append(store, vine.clone.id, "swallowed.txt", "providers not installed:\n" + t.brief(6))
+        }
+    }
+}

@@ -101,7 +101,12 @@ object VineServices {
 
         val svc = app.loader.loadClass(cls).getDeclaredConstructor()
             .apply { isAccessible = true }.newInstance() as Service
-        val ctx = VineContext(VineHost.app, app.guest)
+        val ctx = if (app.engine2) {
+            val real = VineEngine2.realBase(app.application!!)
+            VineContext(real, app.guest, real.resources)
+        } else {
+            VineContext(VineHost.app, app.guest)
+        }
         val attach = Service::class.java.declaredMethods.first { it.name == "attach" }
             .apply { isAccessible = true }
         val args = attach.parameterTypes.map { t ->

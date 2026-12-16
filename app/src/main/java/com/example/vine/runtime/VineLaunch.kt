@@ -20,9 +20,9 @@ import java.util.concurrent.atomic.AtomicLong
  */
 object VineLaunch {
     private const val TAG = "Vine"
-    private const val X_CLONE = "vine.clone"
-    private const val X_CLS = "vine.cls"
-    private const val X_TOKEN = "vine.token"
+    const val X_CLONE = "vine.clone"
+    const val X_CLS = "vine.cls"
+    const val X_TOKEN = "vine.token"
 
     @Volatile var hostPkg: String = ""
 
@@ -32,9 +32,15 @@ object VineLaunch {
     private fun stubName(slot: Int) = "com.example.vine.VineStub$slot"
 
     /** Used by the Phone app process: open a clone's launcher screen in clone process [slot]. */
-    fun processIntent(hostPackage: String, slot: Int, cloneId: String): Intent =
-        Intent().setClassName(hostPackage, stubName(slot)).putExtra(X_CLONE, cloneId).putExtra(X_CLS, "")
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    fun processIntent(hostPackage: String, slot: Int, cloneId: String, ownTask: Boolean = false): Intent {
+        val i = Intent().setClassName(hostPackage, stubName(slot)).putExtra(X_CLONE, cloneId).putExtra(X_CLS, "")
+        // Own window only when asked for: the game then cannot take the Phone app's task down with it
+        if (ownTask) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return i
+    }
+
+    /** The real intent behind a placeholder launch started inside this process. */
+    fun pendingIntent(token: Long): Intent? = pending.remove(token)
 
     /** Used inside a clone process: open another screen of the clone. */
     private fun stubIntent(cloneId: String, cls: String, inner: Intent): Intent {
@@ -56,7 +62,7 @@ object VineLaunch {
         }
     }
 
-    private fun ensureLoaded(cloneId: String): VineApp? {
+    fun ensureLoaded(cloneId: String): VineApp? {
         VineRuntime.get(cloneId)?.let { return it }
         VineHost.currentClone = cloneId
         val ctx = VineHost.app
@@ -121,6 +127,10 @@ object VineLaunch {
     fun prepare(activity: Activity) {
         val app = VineRuntime.findByLoader(activity.javaClass.classLoader) ?: return
         if (activity.baseContext is VineContext) return
+        if (app.engine2) {
+            prepareEngine2(activity, app)
+            return
+        }
 
         ensureApplication(app)
 
@@ -164,6 +174,19 @@ object VineLaunch {
             applyTaskDescription(activity, app)
         } catch (t: Throwable) {
             Log.e(TAG, "prepare failed for ${activity.javaClass.name}", t)
+        }
+    }
+
+    /** Engine 2: Android already built the screen properly; only add Vine's context wrapper and settings. */
+    private fun prepareEngine2(activity: Activity, app: VineApp) {
+        try {
+            val g = app.guest
+            val real = activity.baseContext
+            setField(ContextWrapper::class.java, activity, "mBase", VineContext(real, g, real.resources))
+            applySettings(activity, g.cloneId)
+            applyTaskDescription(activity, app)
+        } catch (t: Throwable) {
+            Log.e(TAG, "engine 2 prepare failed", t)
         }
     }
 
@@ -221,11 +244,22 @@ object VineLaunch {
     @JvmStatic
     fun rewrite(who: Context?, intent: Intent?): Intent? {
         if (intent == null) return null
-        val comp = intent.component ?: return intent
         val app = guestOf(who) ?: return intent
-        if (comp.packageName != app.guest.pkg) return intent
-        if (app.activityInfo(comp.className) == null) return intent
-        return stubIntent(app.clone.id, comp.className, Intent(intent)).apply {
+        val pkg = app.guest.pkg
+        val comp = intent.component
+        val cls: String = if (comp != null) {
+            if (comp.packageName != pkg) return intent
+            comp.className
+        } else if (intent.getPackage() == pkg && intent.action == Intent.ACTION_MAIN &&
+            intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+        ) {
+            app.launcherClass ?: return intent
+        } else {
+            return intent
+        }
+        // Even a screen Vine does not recognise stays inside the clone, so it can never open the
+        // real installed app by accident
+        return stubIntent(app.clone.id, cls, Intent(intent).setClassName(pkg, cls)).apply {
             flags = intent.flags and Intent.FLAG_ACTIVITY_NO_ANIMATION
         }
     }

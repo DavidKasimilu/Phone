@@ -117,14 +117,15 @@ class VineViewModel(app: Application) : AndroidViewModel(app) {
             _error.value = VineError.BUSY
             return
         }
-        if (alreadyRunning && com.example.vine.runtime.VineSlots.bringToFront(app, slot)) {
+        val ownTask = VineSettings.load(store, clone.id).ownTask
+        if (alreadyRunning && ownTask && com.example.vine.runtime.VineSlots.bringToFront(app, slot)) {
             start(null)
             return
         }
         // Keep the logs of a launch that is still running; only a fresh start begins a fresh log
         if (!alreadyRunning) com.example.vine.runtime.VineReports.clear(store, clone.id)
         _probe.value = null
-        start(VineLaunch.processIntent(app.packageName, slot, clone.id))
+        start(VineLaunch.processIntent(app.packageName, slot, clone.id, ownTask))
     }
 
     /** Launch report and last crash trace of a clone, as text. */

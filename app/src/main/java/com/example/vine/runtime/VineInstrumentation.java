@@ -1,6 +1,7 @@
 package com.example.vine.runtime;
 
 import android.app.Activity;
+import android.app.Application;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
@@ -39,7 +40,15 @@ public class VineInstrumentation extends Instrumentation {
     public Activity newActivity(ClassLoader cl, String className, Intent intent)
             throws InstantiationException, IllegalAccessException, ClassNotFoundException {
         Activity guest = VineLaunch.createGuestActivity(intent);
-        return guest != null ? guest : super.newActivity(cl, className, intent);
+        if (guest != null) return guest;
+        VineEngine2.beforeNewActivity(intent);
+        return super.newActivity(cl, className, intent);
+    }
+
+    @Override
+    public void callApplicationOnCreate(Application app) {
+        VineEngine2.beforeApplicationCreate(app);
+        super.callApplicationOnCreate(app);
     }
 
     @Override

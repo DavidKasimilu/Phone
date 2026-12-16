@@ -17,8 +17,8 @@ import java.io.File
 class VineApp(
     val clone: VineClone,
     val info: ApplicationInfo,
-    val loader: ClassLoader,
-    val resources: Resources,
+    loader0: ClassLoader,
+    resources0: Resources,
     val guest: VineGuest,
     val context: VineContext,
     val abi: String?,
@@ -28,6 +28,11 @@ class VineApp(
     val services: Map<String, ServiceInfo>,
     val launcherClass: String?,
 ) {
+    /** Engine 1 builds these itself; with engine 2 they become the ones Android built. */
+    val loader: ClassLoader get() = guest.loader
+    val resources: Resources get() = guest.resources
+    @Volatile var engine2 = false
+
     val application: Application? get() = guest.application
     val providerInstances = ArrayList<ContentProvider>()
 
@@ -41,6 +46,7 @@ class VineApp(
     @Synchronized
     fun createApplication(): Application {
         guest.application?.let { return it }
+        check(!engine2) { "engine 2 starts the app itself" }
         check(Looper.myLooper() == Looper.getMainLooper()) { "main thread only" }
 
         val cls = loader.loadClass(info.className ?: "android.app.Application")

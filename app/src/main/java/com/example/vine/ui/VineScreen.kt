@@ -57,6 +57,8 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.CleaningServices
 import kotlinx.coroutines.delay
@@ -551,6 +553,17 @@ private fun SettingsRow(vm: VineViewModel, clone: VineClone) {
         }
         IconButton(onClick = { update(s.copy(keepAwake = !s.keepAwake)) }) {
             if (s.keepAwake) Icon(Icons.Filled.Visibility, null, tint = VineGreen) else Icon(Icons.Filled.VisibilityOff, null)
+        }
+        // Own window: the game gets its own task, so quitting cannot close the Phone app
+        IconButton(onClick = { update(s.copy(ownTask = !s.ownTask)) }) {
+            Icon(Icons.Filled.Layers, null, tint = if (s.ownTask) VineGreen else LocalContentColor.current)
+        }
+        // Engine 2 (experimental): Android loads the clone like an installed app. Applies on the next start.
+        IconButton(onClick = {
+            vm.stop(clone)
+            update(s.copy(engine2 = !s.engine2))
+        }) {
+            Icon(Icons.Filled.Bolt, null, tint = if (s.engine2) Color(0xFFF9A825) else LocalContentColor.current)
         }
     }
 }

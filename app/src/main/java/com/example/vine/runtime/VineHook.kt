@@ -17,5 +17,10 @@ object VineHook {
         val current = field.get(thread) as Instrumentation
         if (current !is VineInstrumentation) field.set(thread, VineInstrumentation(current))
         installed = true
+        try {
+            VineEngine2.installLaunchHook()
+        } catch (t: Throwable) {
+            android.util.Log.w("Vine", "engine 2 hook not installed", t)
+        }
     }
 }

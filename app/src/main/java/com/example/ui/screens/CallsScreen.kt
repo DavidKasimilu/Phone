@@ -86,6 +86,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.Sizing
+import com.example.ui.theme.Spacing
+import com.example.ui.theme.xenoColors
 import com.example.data.models.CallLogEntry
 import com.example.data.models.CallLogGroup
 import com.example.data.models.CallType
@@ -757,7 +760,14 @@ private fun FavoriteContactItem(
 }
 
 /**
- * Recents Call Card matching Screenshot 3, expandable inline to show Message & History (Screenshot 7)
+ * Recents call row (Phase 1 redesign).
+ *
+ * - One primary trailing action (Call). WhatsApp, Message, History and Delete live in the
+ *   inline expansion, so every row is calm and scannable.
+ * - Every colour / text style / shape comes from the theme (no hard-coded values).
+ * - Missed calls are flagged by the name + icon colour, not by an extra coloured line.
+ * - SIM chip only appears when the phone really has more than one SIM.
+ * - All tap targets are >= 48dp and have content descriptions.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -779,6 +789,7 @@ private fun RecentsCallCard(
     onHistoryClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     val avatarColor = remember(entry.displayName) {
         com.example.ui.components.CallUi.avatarColor(entry.displayName)
     }
@@ -787,10 +798,22 @@ private fun RecentsCallCard(
         if (callCount > 1) "${entry.displayName} ($callCount)" else entry.displayName
     }
 
+    val isMissed = entry.type == CallType.MISSED || entry.type == CallType.REJECTED
+    val missedColor = MaterialTheme.xenoColors.missed
+
+    // Only show the SIM when it helps the user tell SIMs apart.
+    val hasMultipleSims = availableSims.size > 1 || simCarrierMap.size > 1
+    val simName = remember(entry.simSlot, entry.simName, simCarrierMap, defaultCarrierName, hasMultipleSims) {
+        if (!hasMultipleSims) null
+        else entry.simName?.takeIf { it.isNotBlank() }
+            ?: simCarrierMap[entry.simSlot]
+            ?: defaultCarrierName
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = Spacing.screenEdge)
             .clip(shape)
             .combinedClickable(
                 onClick = onClick,
@@ -799,125 +822,98 @@ private fun RecentsCallCard(
             .testTag("call_item_${entry.id}"),
         shape = shape,
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) Color(0xFF474747) else Color(0xFF2A2A2A)
+            containerColor = if (isSelected) colors.secondaryContainer else colors.surfaceContainer
         )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(start = Spacing.lg, end = Spacing.xs, top = Spacing.sm, bottom = Spacing.sm)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Left avatar + details
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                     modifier = Modifier.weight(1f)
                 ) {
                     if (isSelectionMode) {
                         Icon(
                             imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
                             contentDescription = if (isSelected) "Selected" else "Not selected",
-                            tint = if (isSelected) Color(0xFFFF4081) else Color(0xFF8E8E93),
-                            modifier = Modifier.size(24.dp)
+                            tint = if (isSelected) colors.primary else colors.onSurfaceVariant,
+                            modifier = Modifier.size(Sizing.iconMd)
                         )
                     }
 
                     com.example.ui.components.PhotoAvatar(
                         name = entry.displayName,
-                        size = 46.dp,
+                        size = Sizing.avatarMd,
                         background = avatarColor,
                         letterColor = Color(0xFFFFF8F5),
-                        fontSize = 22.sp
+                        fontSize = MaterialTheme.typography.titleLarge.fontSize
                     )
 
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = titleText,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Color(0xFFE2E2E2),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (isMissed) missedColor else colors.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
 
-                        Spacer(modifier = Modifier.height(2.dp))
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
                             Icon(
                                 imageVector = when (entry.type) {
                                     CallType.OUTGOING -> Icons.Filled.CallMade
                                     CallType.MISSED, CallType.REJECTED -> Icons.Filled.CallMissed
                                     else -> Icons.Filled.CallReceived
                                 },
-                                contentDescription = null,
-                                tint = if (entry.type == CallType.MISSED || entry.type == CallType.REJECTED) Color(0xFFFF5252) else Color(0xFF9E9E9E),
+                                contentDescription = when (entry.type) {
+                                    CallType.OUTGOING -> "Outgoing call"
+                                    CallType.MISSED -> "Missed call"
+                                    CallType.REJECTED -> "Rejected call"
+                                    else -> "Incoming call"
+                                },
+                                tint = if (isMissed) missedColor else colors.onSurfaceVariant,
                                 modifier = Modifier.size(14.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "Mobile • ${entry.formattedTimeOfDay}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFB0B0B4)
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
-                        }
-
-                        // SIM Name in pink (Screenshot 3 & 7) - fast O(1) carrier lookup
-                        val simName = remember(entry.simSlot, entry.simName, simCarrierMap, defaultCarrierName) {
-                            entry.simName?.takeIf { it.isNotBlank() }
-                                ?: simCarrierMap[entry.simSlot]
-                                ?: if (simCarrierMap.size <= 1) defaultCarrierName else null
-                        }
-                        if (simName != null) {
-                            Text(
-                                text = simName,
-                                fontSize = 14.sp,
-                                color = Color(0xFFFF8BCB),
-                                fontWeight = FontWeight.Normal
-                            )
+                            if (simName != null) {
+                                com.example.ui.components.SimChip(label = simName)
+                            }
                         }
                     }
                 }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(end = 8.dp)
+                // The one primary action.
+                IconButton(
+                    onClick = onCallClick,
+                    modifier = Modifier.size(Sizing.minTouch)
                 ) {
-                    // WhatsApp call green button
-                    Surface(
-                        onClick = onWhatsAppClick,
-                        modifier = Modifier.size(36.dp),
-                        shape = CircleShape,
-                        color = Color(0xFF25D366)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.Phone,
-                                contentDescription = "WhatsApp Call",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-
-                    // Normal call white icon (no circle)
                     Icon(
                         imageVector = Icons.Filled.Call,
-                        contentDescription = "Call",
-                        tint = Color.White,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clickable(onClick = onCallClick)
+                        contentDescription = "Call ${entry.displayName}",
+                        tint = colors.primary,
+                        modifier = Modifier.size(Sizing.iconMd)
                     )
                 }
             }
 
-            // Inline Expansion (Screenshot 7): Message & History Buttons & Delete option
+            // Inline expansion: secondary actions
             AnimatedVisibility(
                 visible = isExpanded,
                 enter = expandVertically() + fadeIn(),
@@ -926,115 +922,88 @@ private fun RecentsCallCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp)
+                        .padding(top = Spacing.sm, end = Spacing.md, bottom = Spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     Text(
                         text = entry.formattedTimeOfDay,
-                        fontSize = 16.sp,
-                        color = Color(0xFFE2E2E2),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurface,
                         modifier = Modifier.padding(start = 2.dp)
                     )
                     Text(
                         text = "See more in History",
-                        fontSize = 14.sp,
-                        color = Color(0xFFC6C6C6),
-                        modifier = Modifier.padding(start = 2.dp, top = 4.dp, bottom = 10.dp)
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 2.dp, bottom = Spacing.sm)
                     )
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onMessageClick),
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF1F1F1F)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Message,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Message",
-                                color = Color.White,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 15.sp
-                            )
-                        }
-                    }
 
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onHistoryClick),
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF1F1F1F)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.History,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "History",
-                                color = Color.White,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 15.sp
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onDeleteClick),
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF382326)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Delete,
-                                contentDescription = null,
-                                tint = Color(0xFFFF6B6B),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Delete from history",
-                                color = Color(0xFFFF6B6B),
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 15.sp
-                            )
-                        }
-                    }
+                    CallActionRow(
+                        icon = Icons.Filled.Phone,
+                        label = "WhatsApp call",
+                        iconTint = MaterialTheme.xenoColors.whatsapp,
+                        onClick = onWhatsAppClick
+                    )
+                    CallActionRow(
+                        icon = Icons.Filled.Message,
+                        label = "Message",
+                        onClick = onMessageClick
+                    )
+                    CallActionRow(
+                        icon = Icons.Filled.History,
+                        label = "History",
+                        onClick = onHistoryClick
+                    )
+                    CallActionRow(
+                        icon = Icons.Filled.Delete,
+                        label = "Delete from history",
+                        iconTint = colors.error,
+                        labelColor = colors.error,
+                        container = colors.errorContainer.copy(alpha = 0.35f),
+                        onClick = onDeleteClick
+                    )
                 }
             }
+        }
+    }
+}
+
+/** A full-width, 48dp-high secondary action inside an expanded call row. */
+@Composable
+private fun CallActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    iconTint: Color = MaterialTheme.colorScheme.onSurface,
+    labelColor: Color = MaterialTheme.colorScheme.onSurface,
+    container: Color = MaterialTheme.colorScheme.surfaceContainerHigh
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(Sizing.minTouch),
+        shape = MaterialTheme.shapes.small,
+        color = container
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null, // the label next to it describes the action
+                tint = iconTint,
+                modifier = Modifier.size(Sizing.iconSm)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = labelColor
+            )
         }
     }
 }

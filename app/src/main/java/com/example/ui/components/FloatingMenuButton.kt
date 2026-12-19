@@ -66,7 +66,7 @@ fun FloatingMenuButton(
     var menuOpen by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val sizePx = with(density) { 40.dp.toPx() }
+        val sizePx = with(density) { 48.dp.toPx() }
         val marginPx = with(density) { 8.dp.toPx() }
         val maxX = (constraints.maxWidth - sizePx - marginPx).coerceAtLeast(marginPx)
         val maxY = (constraints.maxHeight - sizePx - marginPx).coerceAtLeast(marginPx)
@@ -89,7 +89,7 @@ fun FloatingMenuButton(
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .alpha(if (dragging || menuOpen) 1f else 0.62f)
                     .shadow(4.dp, CircleShape)
                     .clip(CircleShape)
@@ -121,7 +121,7 @@ fun FloatingMenuButton(
                     .testTag("floating_menu_button"),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Menu", tint = Color.White, modifier = Modifier.size(22.dp))
+                Icon(Icons.Filled.MoreVert, contentDescription = "Menu", tint = Color.White, modifier = Modifier.size(24.dp))
             }
 
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {

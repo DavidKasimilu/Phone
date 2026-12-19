@@ -8,6 +8,10 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
@@ -25,11 +29,20 @@ private val DarkColorScheme = darkColorScheme(
     tertiaryContainer = IndigoTertiaryContainerDark,
     onTertiaryContainer = IndigoOnTertiaryContainerDark,
     background = DarkBackground,
+    onBackground = DarkOnSurface,
     surface = DarkSurface,
+    onSurface = DarkOnSurface,
     surfaceVariant = DarkSurfaceVariant,
+    onSurfaceVariant = DarkOnSurfaceVariant,
+    surfaceContainerLowest = DarkSurfaceContainerLowest,
+    surfaceContainerLow = DarkSurfaceContainerLow,
+    surfaceContainer = DarkSurfaceContainer,
+    surfaceContainerHigh = DarkSurfaceContainerHigh,
+    surfaceContainerHighest = DarkSurfaceContainerHighest,
     outline = DarkOutline,
-    error = MissedRed,
-    onError = Color.White
+    outlineVariant = DarkOutlineVariant,
+    error = MissedRedDark,
+    onError = Color(0xFF3B0A0A)
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -45,17 +58,63 @@ private val LightColorScheme = lightColorScheme(
     onTertiary = IndigoOnTertiary,
     tertiaryContainer = IndigoTertiaryContainer,
     onTertiaryContainer = IndigoOnTertiaryContainer,
-    background = Color(0xFFF8FAFC),
+    background = LightBackground,
+    onBackground = LightOnSurface,
     surface = Color(0xFFFFFFFF),
+    onSurface = LightOnSurface,
     surfaceVariant = Color(0xFFF1F5F9),
+    onSurfaceVariant = LightOnSurfaceVariant,
+    surfaceContainerLowest = LightSurfaceContainerLowest,
+    surfaceContainerLow = LightSurfaceContainerLow,
+    surfaceContainer = LightSurfaceContainer,
+    surfaceContainerHigh = LightSurfaceContainerHigh,
+    surfaceContainerHighest = LightSurfaceContainerHighest,
     outline = Color(0xFFCBD5E1),
-    error = MissedRed,
+    outlineVariant = LightOutlineVariant,
+    error = MissedRedLight,
     onError = Color.White
 )
+
+/**
+ * App-specific semantic colours that Material 3 has no role for.
+ * Access with `MaterialTheme.xenoColors.missed`, never with a raw `Color(0x…)`.
+ */
+@Immutable
+data class XenoColors(
+    val success: Color,
+    val missed: Color,
+    val warning: Color,
+    val whatsapp: Color,
+    val onWhatsapp: Color,
+)
+
+private val DarkXenoColors = XenoColors(
+    success = SuccessGreenDark,
+    missed = MissedRedDark,
+    warning = WarningAmberDark,
+    whatsapp = WhatsAppGreen,
+    onWhatsapp = OnWhatsAppGreen,
+)
+
+private val LightXenoColors = XenoColors(
+    success = SuccessGreenLight,
+    missed = MissedRedLight,
+    warning = WarningAmberLight,
+    whatsapp = WhatsAppGreen,
+    onWhatsapp = OnWhatsAppGreen,
+)
+
+val LocalXenoColors = staticCompositionLocalOf { DarkXenoColors }
+
+val MaterialTheme.xenoColors: XenoColors
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalXenoColors.current
 
 @Composable
 fun MyApplicationTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    // Off by default so the brand palette stays; Phase 6 adds a Settings toggle for this.
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
@@ -68,9 +127,14 @@ fun MyApplicationTheme(
         else -> LightColorScheme
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    CompositionLocalProvider(
+        LocalXenoColors provides if (darkTheme) DarkXenoColors else LightXenoColors
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            shapes = AppShapes,
+            content = content
+        )
+    }
 }

@@ -86,6 +86,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.EmptyState
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.XenoFilterChips
+import com.example.ui.components.XenoSearchBar
 import com.example.ui.theme.Sizing
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.xenoColors
@@ -107,6 +111,7 @@ data class FavoriteContact(
     val simLabel: String? = null
 )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CallsScreen(
     callLogs: List<CallLogEntry>,
@@ -255,47 +260,48 @@ fun CallsScreen(
         ).filter { it.second.isNotEmpty() }
     }
 
+    val colors = MaterialTheme.colorScheme
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF1F1F1F))
+            .background(colors.background)
             .testTag("calls_screen")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // 1. Top Bar: Contextual Selection Bar or Search Bar
+            // 1. Top bar: contextual selection bar, or the search bar
             if (isSelectionMode) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    shape = RoundedCornerShape(28.dp),
-                    color = Color(0xFF2A2A2A)
+                        .padding(horizontal = Spacing.screenEdge, vertical = Spacing.sm)
+                        .height(Sizing.searchBarHeight),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = colors.surfaceContainerHigh
                 ) {
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                            .fillMaxSize()
+                            .padding(horizontal = Spacing.xs),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = { selectedCallIds = emptySet() },
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(Sizing.minTouch)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Close,
                                     contentDescription = "Cancel selection",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
+                                    tint = colors.onSurface,
+                                    modifier = Modifier.size(Sizing.iconMd)
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "${selectedCallIds.size} selected",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = colors.onSurface
                             )
                         }
 
@@ -305,169 +311,99 @@ fun CallsScreen(
                                     val allIds = filteredLogs.map { it.id }.toSet()
                                     selectedCallIds = if (selectedCallIds.size == allIds.size) emptySet() else allIds
                                 },
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(Sizing.minTouch)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.SelectAll,
                                     contentDescription = "Select all",
-                                    tint = Color(0xFFB0B0B4),
-                                    modifier = Modifier.size(20.dp)
+                                    tint = colors.onSurfaceVariant,
+                                    modifier = Modifier.size(Sizing.iconMd)
                                 )
                             }
                             IconButton(
                                 onClick = { showDeleteConfirmDialog = true },
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(Sizing.minTouch)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Delete,
                                     contentDescription = "Delete selected calls",
-                                    tint = Color(0xFFFF5252),
-                                    modifier = Modifier.size(20.dp)
+                                    tint = colors.error,
+                                    modifier = Modifier.size(Sizing.iconMd)
                                 )
                             }
                         }
                     }
                 }
             } else {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    shape = RoundedCornerShape(28.dp),
-                    color = Color(0xFF2A2A2A)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(
-                            onClick = { showPhoneDrawer = true },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Menu,
-                                contentDescription = "Menu",
-                                tint = Color(0xFFB0B0B4),
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = {
-                                Text(
-                                    text = "Search contacts",
-                                    color = Color(0xFF8E8E93),
-                                    fontSize = 16.sp
-                                )
-                            },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color.Transparent,
-                                unfocusedBorderColor = Color.Transparent,
-                                cursorColor = Color.White,
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
-                            ),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { searchQuery = "" },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "Clear search",
-                                    tint = Color(0xFF8E8E93),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+                XenoSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = "Search calls",
+                    leadingIcon = Icons.Filled.Menu,
+                    leadingContentDescription = "Open menu",
+                    onLeadingClick = { showPhoneDrawer = true },
+                    modifier = Modifier.padding(horizontal = Spacing.screenEdge, vertical = Spacing.sm)
+                )
             }
 
-            // 2. Horizontal Filter Chips: All, Missed, Contacts, Non-spam, Spam (Screenshot 3)
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
+            // 2. Filter chips. NOTE: the old labels "Contacts" / "Non-spam" were mapped to the
+            //    INCOMING / OUTGOING filters, so they promised something they did not do.
+            XenoFilterChips(
+                options = listOf(
                     CallFilter.ALL to "All",
                     CallFilter.MISSED to "Missed",
-                    CallFilter.INCOMING to "Contacts",
-                    CallFilter.OUTGOING to "Non-spam"
-                ).forEach { (f, label) ->
-                    val isSelected = filter == f
-                    item(key = label) {
-                        Surface(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .clickable { onFilterChange(f) },
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (isSelected) Color(0xFF474747) else Color(0xFF1F1F1F)
-                        ) {
-                            Text(
-                                text = label,
-                                fontSize = 14.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) Color.White else Color(0xFFB0B0B4),
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
-                            )
-                        }
-                    }
-                }
-            }
+                    CallFilter.INCOMING to "Incoming",
+                    CallFilter.OUTGOING to "Outgoing"
+                ),
+                selected = filter,
+                onSelect = onFilterChange,
+                modifier = Modifier.padding(vertical = Spacing.xs)
+            )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(Spacing.sm))
 
-            // Main Call Log & Favorites List
+            // Main call log & favourites list
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 80.dp)
             ) {
-                // 3. Favorites Section (Screenshot 3)
+                // 3. Favourites
                 if (searchQuery.isBlank() && defaultFavorites.isNotEmpty()) {
                     item(key = "favorites_header") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 6.dp),
+                                .padding(start = Spacing.lg + Spacing.xs, end = Spacing.sm),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.clickable { favoritesCollapsed = !favoritesCollapsed }
+                                modifier = Modifier
+                                    .height(Sizing.minTouch)
+                                    .clip(MaterialTheme.shapes.small)
+                                    .clickable { favoritesCollapsed = !favoritesCollapsed }
                             ) {
                                 Text(
                                     text = "Favorites",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.onSurfaceVariant
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(Spacing.xs))
                                 Icon(
                                     imageVector = if (favoritesCollapsed) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
+                                    contentDescription = if (favoritesCollapsed) "Expand favorites" else "Collapse favorites",
+                                    tint = colors.onSurfaceVariant,
+                                    modifier = Modifier.size(Sizing.iconSm)
                                 )
                             }
 
                             TextButton(onClick = onOpenContacts) {
                                 Text(
                                     text = "View contacts",
-                                    color = Color(0xFFB0B0B4),
-                                    fontSize = 13.sp
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.primary
                                 )
                             }
                         }
@@ -476,10 +412,9 @@ fun CallsScreen(
                     if (!favoritesCollapsed) {
                         item(key = "favorites_row") {
                             LazyRow(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = Spacing.screenEdge, vertical = Spacing.xs),
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.lg)
                             ) {
                                 items(defaultFavorites, key = { it.id }) { fav ->
                                     FavoriteContactItem(
@@ -488,37 +423,29 @@ fun CallsScreen(
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(Spacing.md))
                         }
                     }
                 }
 
-                // 4. Recents Call Log grouped by Date (Screenshot 3 & 7)
+                // 4. Recents grouped by day, with sticky day headers
                 if (groupedLogs.isEmpty()) {
                     item(key = "empty_recents") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 40.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "No calls found",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color(0xFF8E8E93)
-                            )
-                        }
+                        val isSearching = searchQuery.isNotBlank()
+                        EmptyState(
+                            icon = if (isSearching) Icons.Filled.Search else Icons.Filled.History,
+                            title = if (isSearching) "No results for \"${searchQuery.trim()}\"" else "No calls to show",
+                            subtitle = when {
+                                isSearching -> "Check the spelling or try a different number."
+                                filter != CallFilter.ALL -> "Try the All filter to see every call."
+                                else -> "Calls you make and receive will appear here."
+                            }
+                        )
                     }
                 } else {
                     groupedLogs.forEach { (sectionTitle, groups) ->
-                        item(key = "header_$sectionTitle") {
-                            Text(
-                                text = sectionTitle,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFB0B0B4),
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                            )
+                        stickyHeader(key = "header_$sectionTitle") {
+                            SectionHeader(title = sectionTitle)
                         }
 
                         itemsIndexed(
@@ -528,12 +455,15 @@ fun CallsScreen(
                             val entry = group.latestEntry
                             val isExpanded = remember(expandedLogId, entry.id) { expandedLogId == entry.id }
                             val isSelected = remember(selectedCallIds, entry.id) { entry.id in selectedCallIds }
-                            
+
+                            // Grouped-card look: big radius on the first/last card, small in between.
+                            val outer = 24.dp
+                            val inner = Spacing.xs
                             val cardShape = RoundedCornerShape(
-                                topStart = if (index == 0) 24.dp else 4.dp,
-                                topEnd = if (index == 0) 24.dp else 4.dp,
-                                bottomStart = if (index == groups.lastIndex) 24.dp else 4.dp,
-                                bottomEnd = if (index == groups.lastIndex) 24.dp else 4.dp
+                                topStart = if (index == 0) outer else inner,
+                                topEnd = if (index == 0) outer else inner,
+                                bottomStart = if (index == groups.lastIndex) outer else inner,
+                                bottomEnd = if (index == groups.lastIndex) outer else inner
                             )
                             RecentsCallCard(
                                 shape = cardShape,
@@ -571,34 +501,35 @@ fun CallsScreen(
                                     group.entries.forEach { onDeleteCall(it) }
                                 }
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
+                            Spacer(modifier = Modifier.height(Spacing.listGap))
                         }
                     }
                 }
             }
         }
 
-        // Phone drawer (Google Phone): Contacts, Settings, Clear call history, Help & feedback
+        // Phone drawer: Contacts, Settings, Clear call history, Help & feedback
         if (showPhoneDrawer) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.55f))
+                    .background(colors.scrim.copy(alpha = 0.55f))
                     .clickable { showPhoneDrawer = false }
             )
             Column(
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(300.dp)
-                    .background(Color(0xFF1F1F1F))
-                    .padding(horizontal = 12.dp, vertical = 20.dp)
+                    .clip(RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp))
+                    .background(colors.surfaceContainerLow)
+                    .padding(horizontal = Spacing.md, vertical = Spacing.xl)
                     .testTag("phone_drawer")
             ) {
                 Text(
                     text = "Phone",
-                    fontSize = 26.sp,
-                    color = Color(0xFFE2E2E2),
-                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 24.dp)
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = colors.onSurface,
+                    modifier = Modifier.padding(start = Spacing.lg, top = Spacing.md, bottom = Spacing.xl)
                 )
                 PhoneDrawerItem(Icons.Filled.Person, "Contacts") {
                     showPhoneDrawer = false
@@ -630,35 +561,28 @@ fun CallsScreen(
     if (showClearHistoryDialog) {
         AlertDialog(
             onDismissRequest = { showClearHistoryDialog = false },
-            title = { Text("Clear call history", color = Color.White) },
-            text = { Text("This will delete your entire call history.", color = Color(0xFFD0D0D4)) },
+            title = { Text("Clear call history") },
+            text = { Text("This will delete your entire call history.") },
             confirmButton = {
                 TextButton(onClick = {
                     showClearHistoryDialog = false
                     onClearAll()
-                }) { Text("Clear", color = Color(0xFFFF5252), fontWeight = FontWeight.Bold) }
+                }) { Text("Clear", color = colors.error) }
             },
             dismissButton = {
-                TextButton(onClick = { showClearHistoryDialog = false }) {
-                    Text("Cancel", color = Color(0xFFB0B0B4))
-                }
+                TextButton(onClick = { showClearHistoryDialog = false }) { Text("Cancel") }
             },
-            containerColor = Color(0xFF2A2A2A)
+            containerColor = colors.surfaceContainerHigh
         )
     }
 
-    // Delete Multiple Selected Calls Confirmation Dialog
+    // Delete multiple selected calls confirmation
     if (showDeleteConfirmDialog && selectedCallIds.isNotEmpty()) {
         val count = selectedCallIds.size
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
-            title = { Text("Delete Call History", color = Color.White) },
-            text = {
-                Text(
-                    "Delete $count selected ${if (count > 1) "calls" else "call"} from call history?",
-                    color = Color(0xFFD0D0D4)
-                )
-            },
+            title = { Text("Delete call history") },
+            text = { Text("Delete $count selected ${if (count > 1) "calls" else "call"} from call history?") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -667,16 +591,12 @@ fun CallsScreen(
                         selectedCallIds = emptySet()
                         showDeleteConfirmDialog = false
                     }
-                ) {
-                    Text("Delete", color = Color(0xFFFF5252), fontWeight = FontWeight.Bold)
-                }
+                ) { Text("Delete", color = colors.error) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text("Cancel", color = Color(0xFFB0B0B4))
-                }
+                TextButton(onClick = { showDeleteConfirmDialog = false }) { Text("Cancel") }
             },
-            containerColor = Color(0xFF2A2A2A)
+            containerColor = colors.surfaceContainerHigh
         )
     }
 
@@ -702,57 +622,58 @@ private fun FavoriteContactItem(
     favorite: FavoriteContact,
     onClick: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(68.dp)
+            .width(72.dp)
+            .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick)
+            .padding(vertical = Spacing.xs)
     ) {
         Box(
-            modifier = Modifier.size(56.dp),
+            modifier = Modifier.size(Sizing.avatarLg),
             contentAlignment = Alignment.Center
         ) {
             Surface(
-                modifier = Modifier.size(54.dp),
+                modifier = Modifier.size(Sizing.avatarLg),
                 shape = CircleShape,
                 color = favorite.color
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = favorite.name.take(1).uppercase(),
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White // content on a coloured avatar, intentionally constant
                     )
                 }
             }
 
-            // Small black circular badge with phone icon at bottom-right
+            // Small "call" badge at bottom-right
             Surface(
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(22.dp)
                     .align(Alignment.BottomEnd),
                 shape = CircleShape,
-                color = Color.Black
+                color = colors.surfaceContainerHighest
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Filled.Call,
                         contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(11.dp)
+                        tint = colors.primary,
+                        modifier = Modifier.size(12.dp)
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(Spacing.xs + 2.dp))
 
         Text(
             text = favorite.name,
-            style = MaterialTheme.typography.bodySmall,
-            color = Color.White,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -1056,7 +977,7 @@ fun ContactHistoryView(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF1F1F1F))
+            .background(MaterialTheme.colorScheme.background)
             .testTag("contact_history_screen")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -1076,7 +997,7 @@ fun ContactHistoryView(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = Color.White
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
 
@@ -1091,14 +1012,13 @@ fun ContactHistoryView(
                     Column {
                         Text(
                             text = contactCall.displayName,
-                            fontSize = 23.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Color(0xFFE2E2E2)
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "Mobile \u2022 ${contactCall.number}",
-                            fontSize = 16.sp,
-                            color = Color(0xFFC6C6C6)
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -1108,17 +1028,17 @@ fun ContactHistoryView(
                         Icon(
                             imageVector = Icons.Filled.MoreVert,
                             contentDescription = "Options",
-                            tint = Color(0xFFE2E2E2)
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     DropdownMenu(
                         expanded = showHistoryMenu,
                         onDismissRequest = { showHistoryMenu = false },
                         shape = RoundedCornerShape(24.dp),
-                        containerColor = Color(0xFF2A2A2A)
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Copy number", fontSize = 17.sp) },
+                            text = { Text("Copy number", style = MaterialTheme.typography.bodyLarge) },
                             onClick = {
                                 showHistoryMenu = false
                                 try {
@@ -1129,7 +1049,7 @@ fun ContactHistoryView(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Edit number before call", fontSize = 17.sp) },
+                            text = { Text("Edit number before call", style = MaterialTheme.typography.bodyLarge) },
                             onClick = {
                                 showHistoryMenu = false
                                 try {
@@ -1143,7 +1063,7 @@ fun ContactHistoryView(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Delete history", fontSize = 17.sp) },
+                            text = { Text("Delete history", style = MaterialTheme.typography.bodyLarge) },
                             onClick = {
                                 showHistoryMenu = false
                                 onDeleteHistory(contactLogs)
@@ -1169,9 +1089,8 @@ fun ContactHistoryView(
                     item(key = "hist_sec_$section") {
                         Text(
                             text = section,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Color(0xFFE2E2E2),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(start = 6.dp, top = 14.dp, bottom = 10.dp)
                         )
                     }
@@ -1185,7 +1104,7 @@ fun ContactHistoryView(
                                 bottomStart = if (logIndex == logs.lastIndex) 24.dp else 4.dp,
                                 bottomEnd = if (logIndex == logs.lastIndex) 24.dp else 4.dp
                             ),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF2A2A2A))
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1205,7 +1124,7 @@ fun ContactHistoryView(
                                             else -> Icons.Filled.CallReceived
                                         },
                                         contentDescription = null,
-                                        tint = if (log.type == CallType.MISSED || log.type == CallType.REJECTED) Color(0xFFFF5252) else Color(0xFF9E9E9E),
+                                        tint = if (log.type == CallType.MISSED || log.type == CallType.REJECTED) MaterialTheme.xenoColors.missed else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp)
                                     )
 
@@ -1216,16 +1135,15 @@ fun ContactHistoryView(
                                                 CallType.MISSED, CallType.REJECTED -> "Missed call"
                                                 else -> "Incoming call"
                                             },
-                                            fontSize = 19.sp,
-                                            fontWeight = FontWeight.Normal,
-                                            color = Color(0xFFE2E2E2)
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
 
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(
                                                 text = log.formattedTimeOfDay,
-                                                fontSize = 16.sp,
-                                                color = Color(0xFFC6C6C6)
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                             val simName = remember(log.simSlot, log.simName, availableSims) {
                                                 log.simName?.takeIf { it.isNotBlank() }
@@ -1233,11 +1151,9 @@ fun ContactHistoryView(
                                                     ?: if (availableSims.size <= 1) availableSims.firstOrNull()?.carrierName else null
                                             }
                                             if (simName != null) {
-                                                Text(
-                                                    text = simName,
-                                                    fontSize = 16.sp,
-                                                    color = Color(0xFFFF8BCB),
-                                                    fontWeight = FontWeight.Normal
+                                                com.example.ui.components.SimChip(
+                                                    label = simName,
+                                                    modifier = Modifier.padding(start = 8.dp)
                                                 )
                                             }
                                         }
@@ -1246,8 +1162,8 @@ fun ContactHistoryView(
 
                                 Text(
                                     text = log.outcomeLabel,
-                                    fontSize = 16.sp,
-                                    color = Color(0xFFC6C6C6)
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -1261,7 +1177,7 @@ fun ContactHistoryView(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth(),
-            color = Color(0xFF1B1B1B),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
             tonalElevation = 0.dp
         ) {
             Row(
@@ -1299,7 +1215,7 @@ fun ContactHistoryView(
                         .clip(RoundedCornerShape(26.dp))
                         .clickable { onMessage(contactCall.number, contactCall.displayName) },
                     shape = RoundedCornerShape(26.dp),
-                    color = Color(0xFF1F1F1F)
+                    color = MaterialTheme.colorScheme.background
                 ) {
                     Row(
                         modifier = Modifier.fillMaxSize(),
@@ -1309,15 +1225,15 @@ fun ContactHistoryView(
                         Icon(
                             imageVector = Icons.Filled.Message,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Message",
                             fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp,
-                            color = Color.White
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -1336,13 +1252,23 @@ private fun PhoneDrawerItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
+            .height(56.dp)
+            .clip(MaterialTheme.shapes.extraLarge)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(horizontal = Spacing.lg),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(18.dp)
+        horizontalArrangement = Arrangement.spacedBy(Spacing.lg)
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = Color(0xFFE2E2E2), modifier = Modifier.size(24.dp))
-        Text(text = label, fontSize = 17.sp, color = Color(0xFFE2E2E2))
+        Icon(
+            imageVector = icon,
+            contentDescription = null, // the label describes the action
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(Sizing.iconMd)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }

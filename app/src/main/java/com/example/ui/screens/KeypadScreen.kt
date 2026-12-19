@@ -145,7 +145,7 @@ fun KeypadScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF1F1F1F))
+            .background(MaterialTheme.colorScheme.background)
             .testTag("keypad_screen")
     ) {
         // Upper section: Suggested contacts
@@ -158,7 +158,7 @@ fun KeypadScreen(
             Text(
                 text = "Suggested",
                 style = MaterialTheme.typography.titleSmall,
-                color = Color(0xFFC6C6C6),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Normal,
                 modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 10.dp)
             )
@@ -184,7 +184,7 @@ fun KeypadScreen(
                                 initiateCall(contact.primaryNumber, contact.displayName)
                             },
                         shape = RoundedCornerShape(26.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF2A2A2A))
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                     ) {
                         Row(
                             modifier = Modifier
@@ -210,16 +210,16 @@ fun KeypadScreen(
                                 Column {
                                     Text(
                                         text = contact.displayName,
-                                        fontSize = 19.sp,
+                                        style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Normal,
-                                        color = Color(0xFFE2E2E2),
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = "Mobile ${contact.primaryNumber}",
-                                        fontSize = 16.sp,
-                                        color = Color(0xFFC6C6C6),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1
                                     )
                                 }
@@ -245,7 +245,7 @@ fun KeypadScreen(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = Color(0xFF2A2A2A),
+            color = MaterialTheme.colorScheme.surfaceContainer,
             tonalElevation = 8.dp
         ) {
             Column(
@@ -265,7 +265,7 @@ fun KeypadScreen(
                         text = if (digits.isBlank()) "" else digits,
                         fontSize = if (digits.length > 12) 26.sp else 34.sp,
                         fontWeight = FontWeight.Normal,
-                        color = Color(0xFFE2E2E2),
+                        color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -291,7 +291,7 @@ fun KeypadScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Backspace,
                                 contentDescription = "Delete",
-                                tint = Color(0xFFC6C6C6),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(28.dp)
                             )
                         }
@@ -367,7 +367,7 @@ fun KeypadScreen(
                         Text(
                             text = "Call",
                             fontWeight = FontWeight.Medium,
-                            fontSize = 17.sp,
+                            style = MaterialTheme.typography.bodyLarge,
                             color = Color(0xFF10281A)
                         )
                     }
@@ -417,7 +417,7 @@ private fun DialpadPillButton(
             )
             .testTag("dialpad_key_${key.digit}"),
         shape = RoundedCornerShape(32.dp),
-        color = Color(0xFF131313)
+        color = MaterialTheme.colorScheme.surfaceContainerLowest
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -428,22 +428,22 @@ private fun DialpadPillButton(
                 text = key.digit.toString(),
                 fontSize = 32.sp,
                 fontWeight = FontWeight.Normal,
-                color = Color(0xFFE2E2E2),
+                color = MaterialTheme.colorScheme.onSurface,
                 lineHeight = 34.sp
             )
             if (key.hasVoicemail) {
                 Icon(
                     imageVector = Icons.Filled.Voicemail,
                     contentDescription = null,
-                    tint = Color(0xFFC6C6C6),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(15.dp)
                 )
             } else if (key.letters.isNotEmpty()) {
                 Text(
                     text = key.letters,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Normal,
-                    color = Color(0xFFC6C6C6),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     letterSpacing = 0.5.sp
                 )
             }

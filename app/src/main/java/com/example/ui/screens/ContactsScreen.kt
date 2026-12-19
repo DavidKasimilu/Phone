@@ -83,8 +83,15 @@ import com.example.telecom.SimCardInfo
 import com.example.telecom.TelecomHelper
 import com.example.ui.components.ContactAvatar
 import com.example.ui.components.SimSelectionDialog
+import androidx.compose.foundation.ExperimentalFoundationApi
+import com.example.ui.components.EmptyState
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.XenoSearchBar
+import com.example.ui.theme.Sizing
+import com.example.ui.theme.Spacing
+import com.example.ui.theme.xenoColors
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ContactsScreen(
     contacts: List<ContactItem>,
@@ -171,84 +178,38 @@ fun ContactsScreen(
             .toSortedMap(compareBy<String> { if (it == "...") "" else it })
     }
 
-    Box(modifier = modifier.fillMaxSize().background(Color(0xFF1F1F1F)).testTag("contacts_screen")) {
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).testTag("contacts_screen")) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Search pill with profile circle (Google Contacts)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-                    .clip(RoundedCornerShape(32.dp))
-                    .background(Color(0xFF2A2A2A))
-                    .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = "Search",
-                    tint = Color(0xFFC6C6C6)
-                )
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(color = Color(0xFFE2E2E2), fontSize = 18.sp),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFFE2E2E2)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("search_contacts_input"),
-                    decorationBox = { inner ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (searchQuery.isEmpty()) {
-                                Text("Search contacts", color = Color(0xFFC6C6C6), fontSize = 18.sp)
-                            }
-                            inner()
-                        }
-                    }
-                )
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onSearchQueryChange("") }) {
-                        Icon(
-                            imageVector = Icons.Filled.Clear,
-                            contentDescription = "Clear search",
-                            tint = Color(0xFFC6C6C6)
+            // Search bar with profile avatar (shared component)
+            XenoSearchBar(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                placeholder = "Search contacts",
+                inputTestTag = "search_contacts_input",
+                modifier = Modifier.padding(horizontal = Spacing.screenEdge, vertical = Spacing.sm),
+                trailing = {
+                    if (searchQuery.isEmpty()) {
+                        PhotoAvatar(
+                            name = profileInfo?.first ?: "Me",
+                            size = Sizing.avatarSm,
+                            background = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            photoUri = profileInfo?.second,
+                            letterColor = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .padding(end = Spacing.xs)
+                                .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
                         )
                     }
-                } else {
-                    PhotoAvatar(
-                        name = profileInfo?.first ?: "Me",
-                        size = 46.dp,
-                        background = Color(0xFF474747),
-                        photoUri = profileInfo?.second,
-                        letterColor = Color(0xFFE2E2E2),
-                        modifier = Modifier.border(3.dp, Color(0xFF4C8DFF), CircleShape)
-                    )
                 }
-            }
+            )
 
             if (filteredContacts.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Outlined.Person,
-                            contentDescription = null,
-                            modifier = Modifier.size(56.dp),
-                            tint = Color(0xFFC6C6C6).copy(alpha = 0.5f)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = if (searchQuery.isBlank()) "No contacts found" else "No matching contacts",
-                            fontSize = 18.sp,
-                            color = Color(0xFFC6C6C6)
-                        )
-                    }
-                }
+                EmptyState(
+                    icon = Icons.Outlined.Person,
+                    title = if (searchQuery.isBlank()) "No contacts yet" else "No matching contacts",
+                    subtitle = if (searchQuery.isBlank()) "Tap + to add your first contact." else "Check the spelling or try a number.",
+                    modifier = Modifier.fillMaxSize()
+                )
             } else {
                 LazyColumn(
                     state = listState,
@@ -265,7 +226,7 @@ fun ContactsScreen(
                                     .fillMaxWidth()
                                     .padding(bottom = 10.dp)
                                     .clip(RoundedCornerShape(28.dp))
-                                    .background(Color(0xFF2A2A2A))
+                                    .background(MaterialTheme.colorScheme.surfaceContainer)
                                     .padding(horizontal = 18.dp, vertical = 18.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -273,14 +234,14 @@ fun ContactsScreen(
                                 PhotoAvatar(
                                     name = me.first,
                                     size = 48.dp,
-                                    background = Color(0xFF474747),
+                                    background = MaterialTheme.colorScheme.surfaceContainerHighest,
                                     photoUri = me.second,
-                                    letterColor = Color(0xFFE2E2E2),
+                                    letterColor = MaterialTheme.colorScheme.onSurface,
                                     fontSize = 22.sp
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Your info", fontSize = 15.sp, color = Color(0xFFC6C6C6))
-                                    Text(me.first, fontSize = 21.sp, color = Color(0xFFE2E2E2))
+                                    Text("Your info", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(me.first, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
                                 }
                             }
                         }
@@ -296,10 +257,10 @@ fun ContactsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Star,
                                     contentDescription = null,
-                                    tint = Color(0xFFC6C6C6),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(22.dp)
                                 )
-                                Text("Favorites", fontSize = 16.sp, color = Color(0xFFC6C6C6))
+                                Text("Favorites", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         itemsIndexed(favorites, key = { _, c -> "fav_${c.id}_${c.primaryNumber}" }) { index, contact ->
@@ -313,13 +274,8 @@ fun ContactsScreen(
                     }
 
                     letterGroups.forEach { (letter, list) ->
-                        item(key = "header_$letter") {
-                            Text(
-                                text = letter,
-                                fontSize = 16.sp,
-                                color = Color(0xFFC6C6C6),
-                                modifier = Modifier.padding(start = 12.dp, top = 22.dp, bottom = 10.dp)
-                            )
+                        stickyHeader(key = "header_$letter") {
+                            SectionHeader(title = letter, horizontalPadding = Spacing.md)
                         }
                         itemsIndexed(list, key = { _, c -> "c_${letter}_${c.id}_${c.primaryNumber}" }) { index, contact ->
                             GoogleContactRow(
@@ -346,11 +302,11 @@ fun ContactsScreen(
             },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(20.dp)
+                .padding(Spacing.xl)
                 .testTag("add_contact_fab"),
-            shape = RoundedCornerShape(20.dp),
-            containerColor = Color(0xFFD4D4D4),
-            contentColor = Color(0xFF131313)
+            shape = MaterialTheme.shapes.large,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
         ) {
             Icon(
                 imageVector = Icons.Filled.Add,
@@ -375,14 +331,14 @@ fun ContactsScreen(
                 Color(0xFF8E0C63), Color(0xFF5B2DA8), Color(0xFF004E5D)
             )
             Box(
-                modifier = Modifier.fillMaxSize().background(Color(0xFF1F1F1F)),
+                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
                 contentAlignment = Alignment.TopCenter
             ) {
             Column(
                 modifier = Modifier
                     .widthIn(max = 560.dp)
                     .fillMaxHeight()
-                    .background(Color(0xFF1F1F1F))
+                    .background(MaterialTheme.colorScheme.background)
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())
@@ -398,7 +354,7 @@ fun ContactsScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = Color(0xFFE2E2E2)
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Spacer(modifier = Modifier.weight(1f))
@@ -416,7 +372,7 @@ fun ContactsScreen(
                         Icon(
                             imageVector = Icons.Filled.Edit,
                             contentDescription = "Edit contact",
-                            tint = Color(0xFFE2E2E2)
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -436,8 +392,8 @@ fun ContactsScreen(
                     Spacer(modifier = Modifier.height(22.dp))
                     Text(
                         text = contact.displayName,
-                        fontSize = 34.sp,
-                        color = Color(0xFFE2E2E2),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 24.dp)
                     )
@@ -494,7 +450,7 @@ fun ContactsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(shape)
-                                .background(Color(0xFF2A2A2A))
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
                                 .clickable {
                                     placeCall(num, contact.displayName)
                                     selectedContact = null
@@ -506,20 +462,20 @@ fun ContactsScreen(
                             Icon(
                                 imageVector = Icons.Filled.Call,
                                 contentDescription = null,
-                                tint = Color(0xFFC6C6C6)
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(text = num, fontSize = 19.sp, color = Color(0xFFE2E2E2))
+                                Text(text = num, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
                                 Text(
                                     text = if (index == 0) "Mobile \u2022 Default" else "Mobile",
-                                    fontSize = 15.sp,
-                                    color = Color(0xFFC6C6C6)
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Icon(
                                 imageVector = Icons.Filled.Message,
                                 contentDescription = "Message $num",
-                                tint = Color(0xFFE2E2E2),
+                                tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier
                                     .size(24.dp)
                                     .clickable {
@@ -536,8 +492,8 @@ fun ContactsScreen(
                 // Contact settings
                 Text(
                     text = "Contact settings",
-                    fontSize = 16.sp,
-                    color = Color(0xFFC6C6C6),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 26.dp, top = 8.dp, bottom = 10.dp)
                 )
                 Column(
@@ -630,7 +586,7 @@ fun ContactItemRow(
                     onClick = onWhatsAppClick,
                     modifier = Modifier.size(36.dp),
                     shape = CircleShape,
-                    color = Color(0xFF25D366)
+                    color = MaterialTheme.xenoColors.whatsapp
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -691,7 +647,7 @@ private fun GoogleContactRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color(0xFF2A2A2A))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 12.dp)
             .testTag("contact_row_${contact.id}"),
@@ -712,8 +668,8 @@ private fun GoogleContactRow(
         )
         Text(
             text = contact.displayName,
-            fontSize = 19.sp,
-            color = Color(0xFFE2E2E2),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
@@ -732,14 +688,14 @@ private fun DetailActionButton(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(28.dp))
-            .background(Color(0xFF2A2A2A))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onClick)
             .padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(imageVector = icon, contentDescription = label, tint = Color(0xFFE2E2E2), modifier = Modifier.size(26.dp))
+        Icon(imageVector = icon, contentDescription = label, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(26.dp))
         Spacer(modifier = Modifier.height(8.dp))
-        Text(text = label, fontSize = 15.sp, color = Color(0xFFE2E2E2))
+        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -761,13 +717,13 @@ private fun DetailSettingRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color(0xFF2A2A2A))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = Color(0xFFE2E2E2))
-        Text(text = label, fontSize = 18.sp, color = Color(0xFFE2E2E2))
+        Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+        Text(text = label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
     }
 }

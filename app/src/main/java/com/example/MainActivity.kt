@@ -122,6 +122,11 @@ import com.example.vine.ui.VineScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.viewmodel.XenoTab
 import com.example.ui.viewmodel.XenoViewModel
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import com.example.ui.components.XenoBottomBar
+import com.example.ui.screens.AppsScreen
+import com.example.ui.theme.Spacing
 
 class MainActivity : ComponentActivity() {
 
@@ -535,6 +540,8 @@ fun XenoApp(
             viewModel.closeChat()
         } else if (uiState.isAppAlertsDrawerOpen) {
             viewModel.setAppAlertsDrawerOpen(false)
+        } else if (uiState.currentTab == XenoTab.BROWSER || uiState.currentTab == XenoTab.CLONE_SPACE) {
+            viewModel.selectTab(XenoTab.APPS)
         } else if (uiState.currentTab != XenoTab.CALLS) {
             viewModel.selectTab(XenoTab.CALLS)
         } else {
@@ -661,11 +668,123 @@ fun XenoApp(
                                     )
     }
 
+    // ---- Navigation state & drawer data (hoisted so the Apps tab can use it) ----
+        var showAppDrawer by rememberSaveable { mutableStateOf(false) }
+        var showVine by rememberSaveable { mutableStateOf(false) }
+        val fabVisible = (uiState.currentTab == XenoTab.BROWSER || uiState.currentTab == XenoTab.CLONE_SPACE) &&
+            !showAppDrawer &&
+            !showVine &&
+            !uiState.isAppAlertsDrawerOpen &&
+            uiState.activeChatThread == null &&
+            !uiState.showCameraApp &&
+            !uiState.showMediaManager &&
+            !uiState.showDocsManager &&
+            !uiState.showMusicPlayer &&
+            !uiState.showFileManager &&
+            uiState.activeUtilityApp == null &&
+            uiState.selectedVideoItem == null &&
+            !uiState.isBrowserFullscreenVideo
+
+        val drawerSections = remember(uiState.spaceClones, unreadSmsCount, uiState.activeSpaceInstanceId) {
+            val glyph: (androidx.compose.ui.graphics.vector.ImageVector, Color, Color, String) -> (@Composable (androidx.compose.ui.unit.Dp) -> Unit) =
+                { icon, top, bottom, label -> { size -> GlyphAppIcon(icon, top, bottom, size, label) } }
+            listOf(
+                DrawerSection(
+                    title = "Phone",
+                    entries = listOf(
+                        DrawerEntry("phone", "Phone", 0, glyph(Icons.Filled.Phone, Color(0xFF34A853), Color(0xFF1E8E3E), "Phone")) {
+                            viewModel.selectTab(XenoTab.CALLS)
+                        },
+                        DrawerEntry("keypad", "Keypad", 0, glyph(Icons.Filled.Dialpad, Color(0xFF4285F4), Color(0xFF1A66D9), "Keypad")) {
+                            viewModel.selectTab(XenoTab.KEYPAD)
+                        },
+                        DrawerEntry("messages", "Messages", unreadSmsCount, glyph(Icons.Filled.Message, Color(0xFF1A73E8), Color(0xFF0B57D0), "Messages")) {
+                            viewModel.selectTab(XenoTab.MESSAGES)
+                        },
+                        DrawerEntry("contacts", "Contacts", 0, glyph(Icons.Filled.Contacts, Color(0xFFFB8C00), Color(0xFFE65100), "Contacts")) {
+                            viewModel.selectTab(XenoTab.CONTACTS)
+                        },
+                        DrawerEntry("settings", "Settings", 0, glyph(Icons.Filled.Settings, Color(0xFF607D8B), Color(0xFF455A64), "Settings")) {
+                            viewModel.selectTab(XenoTab.SETTINGS)
+                        }
+                    )
+                ),
+                DrawerSection(
+                    title = "Vine",
+                    entries = listOf(
+                        DrawerEntry("vine", "Vine", 0, glyph(Icons.Filled.Eco, Color(0xFF43A047), Color(0xFF1B5E20), "Vine")) {
+                            showVine = true
+                        }
+                    )
+                ),
+                DrawerSection(
+                    title = "Clone space",
+                    entries = uiState.spaceClones.map { clone ->
+                        DrawerEntry(
+                            key = clone.instanceId,
+                            label = resolveCloneCleanLabel(clone),
+                            icon = { size -> BrandAppIcon(clone, size) },
+                            onClick = { viewModel.launchCloneWorkspace(clone.instanceId) }
+                        )
+                    } + DrawerEntry("manage_clones", "Add / manage", 0, glyph(Icons.Filled.Layers, Color(0xFF7E57C2), Color(0xFF5E35B1), "Manage apps")) {
+                        if (uiState.activeSpaceInstanceId != null) viewModel.minimizeCloneWorkspace()
+                        viewModel.selectTab(XenoTab.CLONE_SPACE)
+                    }
+                ),
+                DrawerSection(
+                    title = "Tools",
+                    entries = listOf(
+                        DrawerEntry("browser", "Browser", 0, glyph(Icons.Filled.Public, Color(0xFF1E88E5), Color(0xFF1565C0), "Browser")) {
+                            viewModel.selectTab(XenoTab.BROWSER)
+                        },
+                        DrawerEntry("files", "Files", 0, glyph(Icons.Filled.FolderOpen, Color(0xFFFFB300), Color(0xFFF57C00), "Files")) {
+                            viewModel.setShowFileManager(true)
+                        },
+                        DrawerEntry("gallery", "Gallery", 0, glyph(Icons.Filled.PhotoLibrary, Color(0xFFEC407A), Color(0xFFC2185B), "Gallery")) {
+                            viewModel.setShowMediaManager(true)
+                        },
+                        DrawerEntry("docs", "Docs", 0, glyph(Icons.Filled.Description, Color(0xFF42A5F5), Color(0xFF1976D2), "Docs")) {
+                            viewModel.setShowDocsManager(true)
+                        },
+                        DrawerEntry("music", "Music", 0, glyph(Icons.Filled.Headphones, Color(0xFFAB47BC), Color(0xFF7B1FA2), "Music")) {
+                            viewModel.setShowMusicPlayer(true)
+                        },
+                        DrawerEntry("camera", "Camera", 0, glyph(Icons.Filled.PhotoCamera, Color(0xFF26A69A), Color(0xFF00796B), "Camera")) {
+                            viewModel.setShowCameraApp(true)
+                        },
+                        DrawerEntry("calculator", "Calculator", 0, glyph(Icons.Filled.Calculate, Color(0xFFF59E0B), Color(0xFFEA580C), "Calculator")) {
+                            viewModel.setActiveUtilityApp(com.example.ui.viewmodel.UtilityApp.CALCULATOR)
+                        },
+                        DrawerEntry("alarm", "Alarm", 0, glyph(Icons.Filled.Alarm, Color(0xFF14B8A6), Color(0xFF0F766E), "Alarm")) {
+                            viewModel.setActiveUtilityApp(com.example.ui.viewmodel.UtilityApp.ALARM)
+                        },
+                        DrawerEntry("calendar", "Calendar", 0, glyph(Icons.Filled.CalendarMonth, Color(0xFF3B82F6), Color(0xFF1D4ED8), "Calendar")) {
+                            viewModel.setActiveUtilityApp(com.example.ui.viewmodel.UtilityApp.CALENDAR)
+                        }
+                    )
+                )
+            )
+        }
+
+
+    // Apps launcher = the drawer's sections minus the "Phone" section (those destinations now live in
+    // the bottom bar / dial button), plus a System section so Settings stays one tap away.
+    val appsSections = remember(drawerSections) {
+        drawerSections.drop(1) + DrawerSection(
+            title = "System",
+            entries = drawerSections.first().entries.filter { it.key == "settings" }
+        )
+    }
+
+    val showBottomBar = !isImmersiveVideoActive &&
+        (isWideScreen || uiState.activeChatThread == null) &&
+        uiState.currentTab in setOf(XenoTab.CALLS, XenoTab.CONTACTS, XenoTab.MESSAGES, XenoTab.APPS, XenoTab.SETTINGS)
+
     // Normal full-screen phone app Scaffold (no floating window)
-    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF1F1F1F))) {
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = Color(0xFF1F1F1F),
+            containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.systemBars,
             snackbarHost = {},
         ) { innerPadding ->
@@ -695,7 +814,7 @@ fun XenoApp(
                 } else if (uiState.activeUtilityApp != null) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
-                        color = Color(0xFF131313)
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest
                     ) {
                         when (uiState.activeUtilityApp) {
                             com.example.ui.viewmodel.UtilityApp.CALCULATOR ->
@@ -790,17 +909,18 @@ fun XenoApp(
                     }
                 } else {
                     Column(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         // Main Content View
                         if (isWideScreen && uiState.currentTab == XenoTab.MESSAGES) {
                             // Two panes: conversations on the left, the open chat on the right
                             Row(modifier = Modifier.fillMaxSize()) {
                                 renderMessages(Modifier.width(400.dp).fillMaxHeight())
-                                androidx.compose.material3.VerticalDivider(color = Color(0xFF2A2A2A))
+                                androidx.compose.material3.VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight()
-                                        .background(Color(0xFF131313))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                                 ) {
                                     val openThread = uiState.activeChatThread
                                     if (openThread != null) {
@@ -815,8 +935,8 @@ fun XenoApp(
                                     } else {
                                         Text(
                                             text = "Select a conversation",
-                                            color = Color(0xFFC6C6C6),
-                                            fontSize = 18.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.bodyLarge,
                                             modifier = Modifier.align(Alignment.Center)
                                         )
                                     }
@@ -829,7 +949,7 @@ fun XenoApp(
                             // Tablet Home: call history on the left, dialer on the right
                             Row(modifier = Modifier.fillMaxSize()) {
                                 renderCalls(Modifier.weight(1f).fillMaxHeight())
-                                androidx.compose.material3.VerticalDivider(color = Color(0xFF2A2A2A))
+                                androidx.compose.material3.VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 renderKeypad(Modifier.width(420.dp).fillMaxHeight())
                             }
                         } else if (uiState.activeChatThread != null) {
@@ -846,7 +966,7 @@ fun XenoApp(
                         } else {
                             val tabMaxWidth = when (uiState.currentTab) {
                                 XenoTab.KEYPAD -> 520.dp
-                                XenoTab.CALLS, XenoTab.CONTACTS, XenoTab.SETTINGS -> 720.dp
+                                XenoTab.CALLS, XenoTab.CONTACTS, XenoTab.SETTINGS, XenoTab.APPS -> 720.dp
                                 else -> androidx.compose.ui.unit.Dp.Unspecified
                             }
                             Box(
@@ -867,7 +987,25 @@ fun XenoApp(
                             ) { shownTab ->
                             when (shownTab) {
                                 XenoTab.CALLS -> {
-                                    renderCalls(Modifier.fillMaxSize())
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        renderCalls(Modifier.fillMaxSize())
+                                        // Keypad lives behind a dial button (the keypad is not a tab).
+                                        // Hidden on tablets, where the keypad is already beside the call list.
+                                        if (!isWideScreen) {
+                                            FloatingActionButton(
+                                                onClick = { viewModel.selectTab(XenoTab.KEYPAD) },
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .padding(Spacing.lg)
+                                                    .testTag("dial_fab"),
+                                                shape = MaterialTheme.shapes.large,
+                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            ) {
+                                                Icon(Icons.Filled.Dialpad, contentDescription = "Open keypad")
+                                            }
+                                        }
+                                    }
                                 }
                                 XenoTab.KEYPAD -> {
                                     renderKeypad(Modifier.fillMaxSize())
@@ -920,7 +1058,7 @@ fun XenoApp(
                                         onLaunchClone = { viewModel.launchCloneWorkspace(it) },
                                         onCloseCloneWorkspace = { viewModel.closeCloneWorkspace() },
                                         onMinimizeCloneWorkspace = { viewModel.minimizeCloneWorkspace() },
-                                        onExitToHome = { viewModel.selectTab(XenoTab.CALLS) },
+                                        onExitToHome = { viewModel.selectTab(XenoTab.APPS) },
                                         onOpenAddClone = { viewModel.openAddCloneDialog() },
                                         onCloseAddClone = { viewModel.closeAddCloneDialog() },
                                         onCreateClone = { pkg, appName, name, badgeTag, badgeColorHex ->
@@ -940,7 +1078,13 @@ fun XenoApp(
                                         onOpenCalculator = { viewModel.setActiveUtilityApp(com.example.ui.viewmodel.UtilityApp.CALCULATOR) },
                                         onOpenAlarm = { viewModel.setActiveUtilityApp(com.example.ui.viewmodel.UtilityApp.ALARM) },
                                         onOpenCalendar = { viewModel.setActiveUtilityApp(com.example.ui.viewmodel.UtilityApp.CALENDAR) },
-                                        onBackToHome = { viewModel.selectTab(XenoTab.CALLS) }
+                                        onBackToHome = { viewModel.selectTab(XenoTab.APPS) }
+                                    )
+                                }
+                                XenoTab.APPS -> {
+                                    AppsScreen(
+                                        sections = appsSections,
+                                        modifier = Modifier.fillMaxSize()
                                     )
                                 }
                                 XenoTab.SETTINGS -> {
@@ -983,106 +1127,18 @@ fun XenoApp(
                                 }
                             }
                         }
+                        }
+                        if (showBottomBar) {
+                            XenoBottomBar(
+                                currentTab = uiState.currentTab,
+                                missedCalls = uiState.unseenMissedCallsCount,
+                                unreadSms = unreadSmsCount,
+                                onSelect = { viewModel.selectTab(it) }
+                            )
+                        }
                     }
                 }
             }
-        }
-
-        // ---- App drawer: floating round button + square scrollable modal -------------------------
-        var showAppDrawer by rememberSaveable { mutableStateOf(false) }
-        var showVine by rememberSaveable { mutableStateOf(false) }
-        val fabVisible = !showAppDrawer &&
-            !showVine &&
-            !uiState.isAppAlertsDrawerOpen &&
-            uiState.activeChatThread == null &&
-            !uiState.showCameraApp &&
-            !uiState.showMediaManager &&
-            !uiState.showDocsManager &&
-            !uiState.showMusicPlayer &&
-            !uiState.showFileManager &&
-            uiState.activeUtilityApp == null &&
-            uiState.selectedVideoItem == null &&
-            !uiState.isBrowserFullscreenVideo
-
-        val drawerSections = remember(uiState.spaceClones, unreadSmsCount, uiState.activeSpaceInstanceId) {
-            val glyph: (androidx.compose.ui.graphics.vector.ImageVector, Color, Color, String) -> (@Composable (androidx.compose.ui.unit.Dp) -> Unit) =
-                { icon, top, bottom, label -> { size -> GlyphAppIcon(icon, top, bottom, size, label) } }
-            listOf(
-                DrawerSection(
-                    title = "Phone",
-                    entries = listOf(
-                        DrawerEntry("phone", "Phone", 0, glyph(Icons.Filled.Phone, Color(0xFF34A853), Color(0xFF1E8E3E), "Phone")) {
-                            viewModel.selectTab(XenoTab.CALLS)
-                        },
-                        DrawerEntry("keypad", "Keypad", 0, glyph(Icons.Filled.Dialpad, Color(0xFF4285F4), Color(0xFF1A66D9), "Keypad")) {
-                            viewModel.selectTab(XenoTab.KEYPAD)
-                        },
-                        DrawerEntry("messages", "Messages", unreadSmsCount, glyph(Icons.Filled.Message, Color(0xFF1A73E8), Color(0xFF0B57D0), "Messages")) {
-                            viewModel.selectTab(XenoTab.MESSAGES)
-                        },
-                        DrawerEntry("contacts", "Contacts", 0, glyph(Icons.Filled.Contacts, Color(0xFFFB8C00), Color(0xFFE65100), "Contacts")) {
-                            viewModel.selectTab(XenoTab.CONTACTS)
-                        },
-                        DrawerEntry("settings", "Settings", 0, glyph(Icons.Filled.Settings, Color(0xFF607D8B), Color(0xFF455A64), "Settings")) {
-                            viewModel.selectTab(XenoTab.SETTINGS)
-                        }
-                    )
-                ),
-                DrawerSection(
-                    title = "Vine",
-                    entries = listOf(
-                        DrawerEntry("vine", "Vine", 0, glyph(Icons.Filled.Eco, Color(0xFF43A047), Color(0xFF1B5E20), "Vine")) {
-                            showVine = true
-                        }
-                    )
-                ),
-                DrawerSection(
-                    title = "Clone space",
-                    entries = uiState.spaceClones.map { clone ->
-                        DrawerEntry(
-                            key = clone.instanceId,
-                            label = resolveCloneCleanLabel(clone),
-                            icon = { size -> BrandAppIcon(clone, size) },
-                            onClick = { viewModel.launchCloneWorkspace(clone.instanceId) }
-                        )
-                    } + DrawerEntry("manage_clones", "Add / manage", 0, glyph(Icons.Filled.Layers, Color(0xFF7E57C2), Color(0xFF5E35B1), "Manage apps")) {
-                        if (uiState.activeSpaceInstanceId != null) viewModel.minimizeCloneWorkspace()
-                        viewModel.selectTab(XenoTab.CLONE_SPACE)
-                    }
-                ),
-                DrawerSection(
-                    title = "Tools",
-                    entries = listOf(
-                        DrawerEntry("browser", "Browser", 0, glyph(Icons.Filled.Public, Color(0xFF1E88E5), Color(0xFF1565C0), "Browser")) {
-                            viewModel.selectTab(XenoTab.BROWSER)
-                        },
-                        DrawerEntry("files", "Files", 0, glyph(Icons.Filled.FolderOpen, Color(0xFFFFB300), Color(0xFFF57C00), "Files")) {
-                            viewModel.setShowFileManager(true)
-                        },
-                        DrawerEntry("gallery", "Gallery", 0, glyph(Icons.Filled.PhotoLibrary, Color(0xFFEC407A), Color(0xFFC2185B), "Gallery")) {
-                            viewModel.setShowMediaManager(true)
-                        },
-                        DrawerEntry("docs", "Docs", 0, glyph(Icons.Filled.Description, Color(0xFF42A5F5), Color(0xFF1976D2), "Docs")) {
-                            viewModel.setShowDocsManager(true)
-                        },
-                        DrawerEntry("music", "Music", 0, glyph(Icons.Filled.Headphones, Color(0xFFAB47BC), Color(0xFF7B1FA2), "Music")) {
-                            viewModel.setShowMusicPlayer(true)
-                        },
-                        DrawerEntry("camera", "Camera", 0, glyph(Icons.Filled.PhotoCamera, Color(0xFF26A69A), Color(0xFF00796B), "Camera")) {
-                            viewModel.setShowCameraApp(true)
-                        },
-                        DrawerEntry("calculator", "Calculator", 0, glyph(Icons.Filled.Calculate, Color(0xFFF59E0B), Color(0xFFEA580C), "Calculator")) {
-                            viewModel.setActiveUtilityApp(com.example.ui.viewmodel.UtilityApp.CALCULATOR)
-                        },
-                        DrawerEntry("alarm", "Alarm", 0, glyph(Icons.Filled.Alarm, Color(0xFF14B8A6), Color(0xFF0F766E), "Alarm")) {
-                            viewModel.setActiveUtilityApp(com.example.ui.viewmodel.UtilityApp.ALARM)
-                        },
-                        DrawerEntry("calendar", "Calendar", 0, glyph(Icons.Filled.CalendarMonth, Color(0xFF3B82F6), Color(0xFF1D4ED8), "Calendar")) {
-                            viewModel.setActiveUtilityApp(com.example.ui.viewmodel.UtilityApp.CALENDAR)
-                        }
-                    )
-                )
-            )
         }
 
         val drawerContext = androidx.compose.ui.platform.LocalContext.current

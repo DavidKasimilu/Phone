@@ -74,6 +74,7 @@ import com.example.ui.screens.CloneAppVisualIcon
 import com.example.ui.screens.resolveCloneCleanLabel
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import androidx.compose.material3.MaterialTheme
 
 // ---------------------------------------------------------------------------------------------
 // Model
@@ -138,7 +139,7 @@ fun AppDrawerFab(
                 .alpha(if (dragging) 1f else 0.92f)
                 .shadow(8.dp, CircleShape)
                 .clip(CircleShape)
-                .background(Color(0xFF2E2E2E))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .pointerInput(maxX, maxY) {
                     detectDragGestures(
                         onDragStart = { dragging = true },
@@ -170,7 +171,7 @@ fun AppDrawerFab(
             Icon(
                 imageVector = Icons.Filled.Apps,
                 contentDescription = "Open app drawer",
-                tint = Color.White,
+                tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(28.dp)
             )
         }
@@ -199,7 +200,7 @@ fun AppDrawerModal(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0x99000000))
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -231,7 +232,7 @@ fun AppDrawerModal(
                         .size(side)
                         .shadow(18.dp, RoundedCornerShape(26.dp))
                         .clip(RoundedCornerShape(26.dp))
-                        .background(Color(0xFF1C1C1E))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         // Swallow taps inside the card so they don't dismiss the scrim
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -255,9 +256,8 @@ fun AppDrawerModal(
                                 ) {
                                     Text(
                                         text = section.title,
-                                        color = Color(0xFF9A9A9F),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.labelLarge,
                                         modifier = Modifier.padding(start = 6.dp, top = 6.dp, bottom = 2.dp)
                                     )
                                 }
@@ -312,14 +312,14 @@ private fun DrawerTile(entry: DrawerEntry, index: Int, onDismiss: () -> Unit) {
             entry.icon(50.dp)
             if (entry.badge > 0) {
                 Badge(modifier = Modifier.offset(x = 6.dp, y = (-4).dp)) {
-                    Text(if (entry.badge > 99) "99+" else entry.badge.toString(), fontSize = 10.sp)
+                    Text(if (entry.badge > 99) "99+" else entry.badge.toString(), style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
         Text(
             text = entry.label,
-            color = Color(0xFFEDEDED),
-            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,

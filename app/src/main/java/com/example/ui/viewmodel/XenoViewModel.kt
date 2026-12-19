@@ -74,7 +74,8 @@ enum class XenoTab {
     MESSAGES,
     BROWSER,
     CLONE_SPACE,
-    SETTINGS
+    SETTINGS,
+    APPS
 }
 
 /** Built-in utility apps shown in the Apps (Space) grid. */

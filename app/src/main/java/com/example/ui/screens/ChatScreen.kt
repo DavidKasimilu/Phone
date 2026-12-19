@@ -277,7 +277,7 @@ fun ChatScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF1F1F1F))
+            .background(MaterialTheme.colorScheme.background)
             .testTag("chat_screen")
     ) {
         Column(
@@ -308,7 +308,7 @@ fun ChatScreen(
                         )
                         Text(
                             text = thread.displayName,
-                            fontSize = 22.sp,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -346,7 +346,7 @@ fun ChatScreen(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
                             shape = RoundedCornerShape(24.dp),
-                            containerColor = Color(0xFF2A2A2A)
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Copy phone number") },
@@ -398,7 +398,7 @@ fun ChatScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF1F1F1F)
+                    containerColor = MaterialTheme.colorScheme.background
                 )
             )
 
@@ -456,7 +456,7 @@ fun ChatScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .background(Color(0xFF131313)),
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -513,8 +513,8 @@ fun ChatScreen(
                             if (showDayHeader) {
                                 Text(
                                     text = "${msg.formattedDate} \u2022 ${msg.formattedTime}",
-                                    fontSize = 13.sp,
-                                    color = Color(0xFFC6C6C6),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -654,7 +654,7 @@ fun ChatScreen(
 
             // Bottom Composer Bar (Google Messages pill)
             Surface(
-                color = Color(0xFF131313)
+                color = MaterialTheme.colorScheme.surfaceContainerLowest
             ) {
                 Row(
                     modifier = Modifier
@@ -673,15 +673,15 @@ fun ChatScreen(
                             val carrierHint = activeSim?.carrierName?.takeIf { it.isNotBlank() }
                             Text(
                                 text = if (carrierHint != null) "$carrierHint \u2022 Text" else "Text message",
-                                color = Color(0xFFC6C6C6)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         },
-                        shape = RoundedCornerShape(30.dp),
+                        shape = MaterialTheme.shapes.extraLarge,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
                             unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = Color(0xFF1F1F1F),
-                            unfocusedContainerColor = Color(0xFF1F1F1F)
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                         ),
                         maxLines = 4
                     )
@@ -716,7 +716,7 @@ fun ChatScreen(
                                     Text(
                                         text = "Select Default SIM for SMS",
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 },
@@ -738,7 +738,7 @@ fun ChatScreen(
                                         Icon(
                                             imageVector = Icons.Filled.SimCard,
                                             contentDescription = null,
-                                            tint = if (isSelected) Color(0xFFFF4081) else Color.Gray,
+                                            tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     },
@@ -747,7 +747,7 @@ fun ChatScreen(
                                             Icon(
                                                 imageVector = Icons.Filled.Check,
                                                 contentDescription = "Selected",
-                                                tint = Color(0xFFFF4081),
+                                                tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -762,8 +762,8 @@ fun ChatScreen(
                                             if (phone != null) {
                                                 Text(
                                                     text = phone,
-                                                    fontSize = 11.sp,
-                                                    color = Color.Gray
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                         }
@@ -783,7 +783,7 @@ fun ChatScreen(
                             .size(56.dp)
                             .clip(CircleShape)
                             .testTag("chat_send_button"),
-                        color = if (inputText.isNotBlank()) Color(0xFFD4D4D4) else Color(0xFF474747),
+                        color = if (inputText.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
                         onClick = {
                             if (inputText.isNotBlank()) {
                                 val messageToSend = inputText
@@ -797,7 +797,7 @@ fun ChatScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Send,
                                 contentDescription = "Send message",
-                                tint = if (inputText.isNotBlank()) Color(0xFF131313) else Color(0xFFE2E2E2)
+                                tint = if (inputText.isNotBlank()) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -830,7 +830,7 @@ fun ChatScreen(
                                 "Received via $simName • ${msg.formattedTime}"
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFFF4081),
+                            color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -936,10 +936,11 @@ private fun MessageBubble(
     onLongClick: () -> Unit
 ) {
     val isSent = message.isSent
-    // Google Messages: received = dark grey bubble, sent = light grey bubble with dark text
-    val bubbleContainerColor = if (isSent) Color(0xFFC9C9C9) else Color(0xFF1F1F1F)
-    val bubbleTextColor = if (isSent) Color(0xFF131313) else Color(0xFFE2E2E2)
-    val metaColor = Color(0xFFC6C6C6)
+    // Sent = brand primary container, received = neutral surface; both meet contrast in light and dark.
+    val scheme = MaterialTheme.colorScheme
+    val bubbleContainerColor = if (isSent) scheme.primaryContainer else scheme.surfaceContainerHigh
+    val bubbleTextColor = if (isSent) scheme.onPrimaryContainer else scheme.onSurface
+    val metaColor = scheme.onSurfaceVariant
 
     val displaySimName = remember(message.simName, message.subId, availableSims) {
         message.simName?.takeIf { it.isNotBlank() }
@@ -953,7 +954,7 @@ private fun MessageBubble(
         horizontalAlignment = if (isSent) Alignment.End else Alignment.Start
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = MaterialTheme.shapes.large,
             color = bubbleContainerColor,
             modifier = Modifier
                 .widthIn(min = 56.dp, max = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.78f).dp.coerceAtMost(520.dp))
@@ -966,8 +967,7 @@ private fun MessageBubble(
             SelectionContainer {
                 Text(
                     text = message.body,
-                    fontSize = 18.sp,
-                    lineHeight = 25.sp,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = bubbleTextColor,
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
                 )
@@ -978,17 +978,17 @@ private fun MessageBubble(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (!isSent) {
-                Text(text = "\u2022 ", fontSize = 12.sp, color = metaColor)
+                Text(text = "\u2022 ", style = MaterialTheme.typography.bodySmall, color = metaColor)
                 Text(
                     text = displaySimName,
-                    fontSize = 12.sp,
-                    color = Color(0xFFFF8BCB)
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.tertiary
                 )
                 Spacer(modifier = Modifier.width(8.dp))
             }
             Text(
                 text = message.formattedTime,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = metaColor
             )
             if (isSent) {
@@ -1024,7 +1024,7 @@ private fun DeliveryStatusBadge(
                 )
                 Text(
                     text = "Sending...",
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                     color = baseColor.copy(alpha = 0.75f)
                 )
@@ -1044,7 +1044,7 @@ private fun DeliveryStatusBadge(
                 )
                 Text(
                     text = "Sent",
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                     color = baseColor.copy(alpha = 0.85f)
                 )
@@ -1064,7 +1064,7 @@ private fun DeliveryStatusBadge(
                 )
                 Text(
                     text = "Delivered",
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -1086,7 +1086,7 @@ private fun DeliveryStatusBadge(
                 )
                 Text(
                     text = "Failed • Retry",
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.error
                 )

@@ -210,6 +210,7 @@ fun EmptyState(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.xl, vertical = Spacing.xxxl),
+        verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(

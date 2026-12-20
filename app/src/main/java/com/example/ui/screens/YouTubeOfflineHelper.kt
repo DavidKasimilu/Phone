@@ -112,6 +112,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.Brush
+import kotlinx.coroutines.withContext
 
 data class YouTubeOfflineVideo(
     val videoId: String,
@@ -332,7 +337,7 @@ object YouTubeOfflineRepository {
                     updateActiveDownloadProgress(cleanId, mapped)
                 }
             ) {
-                if (hasAudioTrack(tempFile) || (isProgressiveMuxedStreamUrl(candUrl) && isValidMp4Container(tempFile, 16384L))) {
+                if (hasAudioTrack(tempFile)) {
                     // Confirmed: single MP4 contains both video and audio!
                     return true
                 } else if (hasVideoTrack(tempFile) || isValidMp4Container(tempFile, 16384L)) {
@@ -401,12 +406,7 @@ object YouTubeOfflineRepository {
                     }
                 }
 
-                // If audio muxing could not complete but we have a valid playable MP4 video track, preserve it as fallback
-                if (isValidMp4Container(tempVideoOnlyFile, 16384L) && hasVideoTrack(tempVideoOnlyFile)) {
-                    if (tempFile.exists()) tempFile.delete()
-                    tempVideoOnlyFile.renameTo(tempFile)
-                    return true
-                }
+                // No silent fallback: a video without sound is never saved. Try the next video source.
             }
         }
 
@@ -594,7 +594,7 @@ object YouTubeOfflineRepository {
         val cleanId = videoId.trim().substringBefore("&").substringBefore("?").substringBefore("/").takeIf { it.isNotBlank() } ?: return
         if (_activeDownloadsFlow.value.containsKey(cleanId)) {
             mainHandler.post {
-                Toast.makeText(context, "Already downloading this video...", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Already downloading", Toast.LENGTH_SHORT).show()
             }
             return
         }
@@ -605,7 +605,7 @@ object YouTubeOfflineRepository {
         mainHandler.post {
             Toast.makeText(
                 appCtx,
-                "Downloading \"${rawTitle.ifBlank { "YouTube Video" }}\"...",
+                "Downloading…",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -780,7 +780,7 @@ object YouTubeOfflineRepository {
                 try { if (tempVideoOnlyFile.exists()) tempVideoOnlyFile.delete() } catch (_: Exception) {}
                 try { if (tempAudioOnlyFile.exists()) tempAudioOnlyFile.delete() } catch (_: Exception) {}
 
-                if (downloadedOk && tempFile.exists() && tempFile.length() > 1024L) {
+                if (downloadedOk && tempFile.exists() && tempFile.length() > 1024L && hasAudioTrack(tempFile)) {
                     if (videoFile.exists()) videoFile.delete()
                     tempFile.renameTo(videoFile)
 
@@ -803,7 +803,7 @@ object YouTubeOfflineRepository {
                     mainHandler.post {
                         Toast.makeText(
                             appCtx,
-                            "Downloaded \"$finalTitle\" for offline viewing!",
+                            "Downloaded",
                             Toast.LENGTH_SHORT
                         ).show()
                         onCompleted(true, finalTitle)
@@ -814,7 +814,7 @@ object YouTubeOfflineRepository {
                     mainHandler.post {
                         Toast.makeText(
                             appCtx,
-                            "Could not download this video right now. Please let the video play for 2 seconds and tap Download again.",
+                            "Couldn't download with sound. Let the video play a few seconds, then try again.",
                             Toast.LENGTH_LONG
                         ).show()
                         onCompleted(false, finalTitle)
@@ -1652,46 +1652,40 @@ object YouTubeOfflineRepository {
 
             muxer.start()
 
-            val buffer = ByteBuffer.allocate(1024 * 1024)
+            val buffer = ByteBuffer.allocate(4 * 1024 * 1024)
             val bufferInfo = MediaCodec.BufferInfo()
 
-            // Write video samples preserving presentation timestamps
-            while (true) {
-                buffer.clear()
-                val sampleSize = videoExtractor.readSampleData(buffer, 0)
-                if (sampleSize < 0) break
-                val rawPts = videoExtractor.sampleTime
-                if (rawPts < 0L) break
-                bufferInfo.offset = 0
-                bufferInfo.size = sampleSize
-                bufferInfo.presentationTimeUs = rawPts
-                val sampleFlags = videoExtractor.sampleFlags
-                bufferInfo.flags = if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
-                    MediaCodec.BUFFER_FLAG_KEY_FRAME
-                } else 0
-                muxer.writeSampleData(muxVideoTrack, buffer, bufferInfo)
-                videoExtractor.advance()
-            }
-
-            // Write audio samples
+            // Interleave video and audio by timestamp so every player gets both from the start
+            var videoDone = false
+            var audioDone = false
             var lastAudioPts = 0L
-            while (true) {
+            while (!videoDone || !audioDone) {
+                val vT = if (videoDone) -1L else videoExtractor.sampleTime
+                val aT = if (audioDone) -1L else audioExtractor.sampleTime
+                if (vT < 0L) videoDone = true
+                if (aT < 0L) audioDone = true
+                if (videoDone && audioDone) break
+                val useVideo = !videoDone && (audioDone || vT <= aT)
+                val extractor = if (useVideo) videoExtractor else audioExtractor
                 buffer.clear()
-                val sampleSize = audioExtractor.readSampleData(buffer, 0)
-                if (sampleSize < 0) break
-                val rawPts = audioExtractor.sampleTime
-                if (rawPts < 0L) break
-                val pts = if (rawPts >= lastAudioPts) rawPts else lastAudioPts + 1L
-                lastAudioPts = pts
+                val sampleSize = extractor.readSampleData(buffer, 0)
+                if (sampleSize < 0) {
+                    if (useVideo) videoDone = true else audioDone = true
+                    continue
+                }
+                var pts = extractor.sampleTime
+                if (!useVideo) {
+                    pts = if (pts >= lastAudioPts) pts else lastAudioPts + 1L
+                    lastAudioPts = pts
+                }
                 bufferInfo.offset = 0
                 bufferInfo.size = sampleSize
                 bufferInfo.presentationTimeUs = pts
-                val sampleFlags = audioExtractor.sampleFlags
-                bufferInfo.flags = if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+                bufferInfo.flags = if ((extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
                     MediaCodec.BUFFER_FLAG_KEY_FRAME
                 } else 0
-                muxer.writeSampleData(muxAudioTrack, buffer, bufferInfo)
-                audioExtractor.advance()
+                muxer.writeSampleData(if (useVideo) muxVideoTrack else muxAudioTrack, buffer, bufferInfo)
+                extractor.advance()
             }
 
             muxer.stop()
@@ -1877,493 +1871,276 @@ fun YouTubeOfflineDesktopView(
         }
     }
 
+    val colors = MaterialTheme.colorScheme
+    val dateSdf = remember { SimpleDateFormat("d MMM", Locale.getDefault()) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    var playError by remember(activePlayingVideo?.localVideoPath) { mutableStateOf(false) }
+
+    // Controls fade away while playing; any tap brings them back
+    LaunchedEffect(controlsVisible, isPlaying) {
+        if (controlsVisible && isPlaying) {
+            delay(2800L)
+            controlsVisible = false
+        }
+    }
+
+    // Downloads made before this fix may have no sound track: say so instead of failing silently
+    val hasSound by produceState(true, activePlayingVideo?.localVideoPath) {
+        val path = activePlayingVideo?.localVideoPath
+        value = if (path == null) true else withContext(Dispatchers.IO) {
+            YouTubeOfflineRepository.hasAudioTrack(File(path))
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0F0F0F))
+            .background(if (isFullscreenPlayer) Color.Black else colors.background)
             .testTag("youtube_offline_desktop_view")
     ) {
-        // Offline / Desktop Downloads Header Banner
         if (!isFullscreenPlayer) {
-            Surface(
-                color = Color(0xFF181818),
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Text(
+                    text = "Downloads",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = onReturnToLiveYouTube,
+                    modifier = Modifier.testTag("yt_offline_back_to_live_btn")
+                ) { Text("YouTube") }
+            }
+
+            // Downloads in progress: a thin bar with pause / cancel
+            activeDownloads.forEach { (id, pct) ->
+                val paused = id in pausedDownloads
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(start = 20.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFFFF0000))
-                        ) {
-                            Icon(
-                                imageVector = if (isOfflineNetwork) Icons.Filled.CloudOff else Icons.Filled.DownloadDone,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "YouTube Downloads",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = if (isOfflineNetwork) Color(0xFFF59E0B).copy(alpha = 0.2f) else Color(0xFF10B981).copy(alpha = 0.2f)
-                                ) {
-                                    Text(
-                                        text = if (isOfflineNetwork) "OFFLINE MODE" else "AVAILABLE OFFLINE",
-                                        color = if (isOfflineNetwork) Color(0xFFFBBF24) else Color(0xFF34D399),
-                                        fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = if (isOfflineNetwork) {
-                                    "No internet connection • Watch your saved videos offline"
-                                } else {
-                                    "${videos.size} downloaded video${if (videos.size == 1) "" else "s"} ready for offline viewing"
-                                },
-                                color = Color(0xFFAAAAAA),
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    FilledTonalButton(
-                        onClick = onReturnToLiveYouTube,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = Color(0xFF272727),
-                            contentColor = Color.White
-                        ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier
-                            .height(34.dp)
-                            .testTag("yt_offline_back_to_live_btn")
-                    ) {
-                        Icon(
-                            imageVector = if (isOfflineNetwork) Icons.Filled.Refresh else Icons.Filled.Public,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isOfflineNetwork) "Retry Online" else "Live YouTube",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-        }
-
-        // Active Download Progress Bar (if a video is currently downloading)
-        if (activeDownloads.isNotEmpty() && !isFullscreenPlayer) {
-            val entry = activeDownloads.entries.first()
-            val videoId = entry.key
-            val progress = entry.value
-            val isPaused = pausedDownloads.contains(videoId)
-            
-            Surface(
-                color = Color(0xFF212121),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Saving \"${videoId}\" (${progress}%)...",
-                            color = Color.White,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = { if (isPaused) onResumeDownload(videoId) else onPauseDownload(videoId) },
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                                    contentDescription = if (isPaused) "Resume" else "Pause",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = { onCancelDownload(videoId) },
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "Cancel",
-                                    tint = Color.Red,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                    LinearProgressIndicator(
-                        progress = { progress / 100f },
-                        color = if (isPaused) Color.Gray else Color(0xFFFF0000),
-                        trackColor = Color(0xFF383838),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                    )
-                }
-            }
-        }
-
-        if (videos.isEmpty()) {
-            // Empty Offline Library State
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFFF0000).copy(alpha = 0.16f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.VideoLibrary,
-                                contentDescription = null,
-                                tint = Color(0xFFFF0000),
-                                modifier = Modifier.size(32.dp)
-                            )
-                        }
-
-                        Text(
-                            text = "No Downloaded YouTube Videos Yet",
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        )
-
-                        Text(
-                            text = "While watching any YouTube video in Clone Space, tap the Download button in the top bar or below the video. Your downloaded videos will appear here with full sound so you can watch them anytime offline!",
-                            color = Color(0xFFAAAAAA),
+                            text = if (paused) "Paused" else "$pct%",
                             style = MaterialTheme.typography.bodySmall,
-                            textAlign = TextAlign.Center
+                            color = colors.onSurfaceVariant
                         )
-
-                        Button(
-                            onClick = onReturnToLiveYouTube,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFFF0000),
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Icon(Icons.Filled.SmartDisplay, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Browse YouTube Videos to Download")
-                        }
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { (pct / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp)
+                                .height(3.dp),
+                            color = colors.primary,
+                            trackColor = colors.surfaceContainerHighest
+                        )
                     }
+                    IconButton(onClick = { if (paused) onResumeDownload(id) else onPauseDownload(id) }) {
+                        Icon(
+                            imageVector = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                            contentDescription = if (paused) "Resume" else "Pause",
+                            tint = colors.onSurface
+                        )
+                    }
+                    IconButton(onClick = { onCancelDownload(id) }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Cancel", tint = colors.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+
+        if (activePlayingVideo == null) {
+            if (activeDownloads.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("No downloads", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
                 }
             }
         } else {
-            // Embedded Offline Video Player + Desktop-Style Downloaded Videos Playlist
-            if (activePlayingVideo != null) {
-                Column(
-                    modifier = if (isFullscreenPlayer) {
-                        Modifier.fillMaxSize()
-                    } else {
-                        Modifier.fillMaxWidth()
-                    }
-                ) {
-                    Box(
-                        modifier = if (isFullscreenPlayer) {
-                            Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .background(Color.Black)
-                        } else {
-                            Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(16f / 9f)
-                                .background(Color.Black)
-                        }
-                    ) {
-                        androidx.compose.runtime.key(activePlayingVideo.localVideoPath) {
-                            AndroidView(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .testTag("yt_offline_video_player"),
-                                factory = { ctx ->
-                                    VideoView(ctx).apply {
-                                        val mediaController = MediaController(ctx)
-                                        mediaController.setAnchorView(this)
-                                        setMediaController(mediaController)
-                                        setVideoURI(Uri.fromFile(File(activePlayingVideo.localVideoPath)))
-                                        setOnPreparedListener { mp ->
-                                            try {
-                                                mp.setVolume(1.0f, 1.0f)
-                                            } catch (_: Exception) {}
-                                            durationMs = mp.duration.coerceAtLeast(1)
-                                            mp.start()
-                                            isPlaying = true
-                                        }
-                                        setOnCompletionListener {
-                                            isPlaying = false
-                                            currentPosMs = durationMs
-                                        }
-                                        videoViewRef = this
-                                    }
-                                },
-                                update = { vv ->
-                                    videoViewRef = vv
+            // ---- player: one surface, one set of controls ----
+            Box(
+                modifier = (if (isFullscreenPlayer) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                    .background(Color.Black)
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null
+                    ) { controlsVisible = !controlsVisible }
+            ) {
+                androidx.compose.runtime.key(activePlayingVideo.localVideoPath) {
+                    AndroidView(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("yt_offline_video_player"),
+                        factory = { ctx ->
+                            VideoView(ctx).apply {
+                                setVideoURI(Uri.fromFile(File(activePlayingVideo.localVideoPath)))
+                                // Take audio focus so the sound is not ducked or shared with other apps
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                    setAudioFocusRequest(android.media.AudioManager.AUDIOFOCUS_GAIN)
                                 }
+                                setOnPreparedListener { mp ->
+                                    try { mp.setVolume(1.0f, 1.0f) } catch (_: Exception) {}
+                                    durationMs = mp.duration.coerceAtLeast(1)
+                                    playError = false
+                                    mp.start()
+                                    isPlaying = true
+                                }
+                                setOnCompletionListener {
+                                    isPlaying = false
+                                    currentPosMs = durationMs
+                                    controlsVisible = true
+                                }
+                                setOnErrorListener { _, _, _ ->
+                                    playError = true
+                                    isPlaying = false
+                                    true
+                                }
+                                videoViewRef = this
+                            }
+                        },
+                        update = { vv -> videoViewRef = vv }
+                    )
+                }
+
+                if (playError) {
+                    Text(
+                        text = "Can't play this file",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+
+                if (controlsVisible && !playError) {
+                    // centre: back 10 / play-pause / forward 10
+                    Row(
+                        modifier = Modifier.align(Alignment.Center),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(20.dp)
+                    ) {
+                        IconButton(onClick = {
+                            videoViewRef?.let { vv ->
+                                val t = (vv.currentPosition - 10_000).coerceAtLeast(0)
+                                vv.seekTo(t); currentPosMs = t
+                            }
+                        }) { Icon(Icons.Filled.Replay10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(32.dp)) }
+                        IconButton(
+                            onClick = {
+                                videoViewRef?.let { vv ->
+                                    if (vv.isPlaying) { vv.pause(); isPlaying = false } else { vv.start(); isPlaying = true }
+                                }
+                            },
+                            modifier = Modifier.size(64.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                tint = Color.White,
+                                modifier = Modifier.size(48.dp)
                             )
                         }
-
-                        if (isFullscreenPlayer) {
-                            IconButton(
-                                onClick = { isFullscreenPlayer = false },
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(8.dp)
-                                    .size(36.dp)
-                                    .background(Color.Black.copy(alpha = 0.45f), CircleShape)
-                                    .testTag("yt_offline_exit_fullscreen")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.FullscreenExit,
-                                    contentDescription = "Exit full screen",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                        IconButton(onClick = {
+                            videoViewRef?.let { vv ->
+                                val t = (vv.currentPosition + 10_000).coerceAtMost(vv.duration.coerceAtLeast(0))
+                                vv.seekTo(t); currentPosMs = t
                             }
-                        }
+                        }) { Icon(Icons.Filled.Forward10, "Forward 10 seconds", tint = Color.White, modifier = Modifier.size(32.dp)) }
                     }
 
-                    // Custom YouTube Desktop-Style Transport & Metadata Bar below Player
-                    // Hidden while the video is full screen (use the back button or the small icon on the video to exit)
-                    if (!isFullscreenPlayer) {
-Surface(
-                        color = Color(0xFF141414),
-                        modifier = Modifier.fillMaxWidth()
+                    // bottom: time, seek bar, full screen
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
+                            .padding(start = 16.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Text(
+                            text = YouTubeOfflineRepository.formatDurationSeconds(currentPosMs / 1000L).ifBlank { "0:00" },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White
+                        )
+                        Slider(
+                            value = if (durationMs > 0) (currentPosMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
+                            onValueChange = { f ->
+                                val t = (f * durationMs).toInt()
+                                currentPosMs = t
+                                videoViewRef?.seekTo(t)
+                            },
+                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color.White,
+                                activeTrackColor = Color.White,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.3f)
+                            )
+                        )
+                        Text(
+                            text = YouTubeOfflineRepository.formatDurationSeconds(durationMs / 1000L).ifBlank { "0:00" },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White
+                        )
+                        IconButton(
+                            onClick = { isFullscreenPlayer = !isFullscreenPlayer },
+                            modifier = Modifier.testTag("yt_offline_exit_fullscreen")
                         ) {
-                            // Seek Slider + Controls Row
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                IconButton(
-                                    onClick = {
-                                        val vv = videoViewRef ?: return@IconButton
-                                        if (vv.isPlaying) {
-                                            vv.pause()
-                                            isPlaying = false
-                                        } else {
-                                            vv.start()
-                                            isPlaying = true
-                                        }
-                                    },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                        contentDescription = if (isPlaying) "Pause" else "Play",
-                                        tint = Color.White
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = {
-                                        val vv = videoViewRef ?: return@IconButton
-                                        val target = (vv.currentPosition - 10000).coerceAtLeast(0)
-                                        vv.seekTo(target)
-                                        currentPosMs = target
-                                    },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Replay10,
-                                        contentDescription = "Rewind 10s",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = {
-                                        val vv = videoViewRef ?: return@IconButton
-                                        val target = (vv.currentPosition + 10000).coerceAtMost(durationMs.coerceAtLeast(1))
-                                        vv.seekTo(target)
-                                        currentPosMs = target
-                                    },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Forward10,
-                                        contentDescription = "Forward 10s",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-
-                                // The thick red seek bar was removed: seeking uses the video's own
-                                // controller bar (tap the video to show it; tapping the bar seeks).
-                                Spacer(modifier = Modifier.weight(1f))
-
-                                Text(
-                                    text = "${YouTubeOfflineRepository.formatDurationSeconds(currentPosMs / 1000L).ifBlank { "0:00" }} / ${
-                                        YouTubeOfflineRepository.formatDurationSeconds(durationMs / 1000L).ifBlank { activePlayingVideo.durationText.ifBlank { "0:00" } }
-                                    }",
-                                    color = Color(0xFFCCCCCC),
-                                    fontSize = 11.sp
-                                )
-
-                                IconButton(
-                                    onClick = { isFullscreenPlayer = !isFullscreenPlayer },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (isFullscreenPlayer) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                                        contentDescription = "Toggle Fullscreen",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-
-                            if (!isFullscreenPlayer) {
-                                Text(
-                                    text = activePlayingVideo.title,
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = activePlayingVideo.channelName,
-                                        color = Color(0xFFAAAAAA),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        text = "• ${YouTubeOfflineRepository.formatFileSize(activePlayingVideo.fileSizeBytes)}",
-                                        color = Color(0xFF888888),
-                                        fontSize = 11.5.sp
-                                    )
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.CheckCircle,
-                                            contentDescription = null,
-                                            tint = Color(0xFF2BA640),
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Text(
-                                            text = "Saved on device",
-                                            color = Color(0xFF2BA640),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                            }
+                            Icon(
+                                imageVector = if (isFullscreenPlayer) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                                contentDescription = if (isFullscreenPlayer) "Exit full screen" else "Full screen",
+                                tint = Color.White
+                            )
                         }
-                    }
                     }
                 }
             }
 
-            // Desktop-Style Downloaded Videos List below Player
             if (!isFullscreenPlayer) {
-                val dateSdf = remember { SimpleDateFormat("MMM d, yyyy", Locale.US) }
-                LazyColumn(
+                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                    Text(
+                        text = activePlayingVideo.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${activePlayingVideo.channelName}  ·  ${YouTubeOfflineRepository.formatFileSize(activePlayingVideo.fileSizeBytes)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!hasSound) {
+                        Text(
+                            text = "No sound in this file. Delete it and download again.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.error,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                }
+
+                androidx.compose.foundation.lazy.LazyColumn(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .testTag("yt_offline_videos_list"),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
-                    item {
-                        Text(
-                            text = "Downloaded Videos (${videos.size})",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            modifier = Modifier.padding(bottom = 2.dp)
-                        )
-                    }
-
-                    items(
-                        items = videos,
-                        key = { it.videoId },
-                        contentType = { "offline_video" }
-                    ) { item ->
+                    items(videos, key = { it.videoId }) { video ->
                         YouTubeOfflineVideoCard(
-                            video = item,
+                            video = video,
                             dateSdf = dateSdf,
-                            isSelected = activePlayingVideo?.videoId == item.videoId,
-                            onClick = { onSelectVideo(item) },
-                            onDelete = { onDeleteVideo(item.videoId) }
+                            isSelected = video.videoId == activePlayingVideo.videoId,
+                            onClick = { onSelectVideo(video); controlsVisible = true },
+                            onDelete = { onDeleteVideo(video.videoId) }
                         )
                     }
                 }
@@ -2380,6 +2157,7 @@ private fun YouTubeOfflineVideoCard(
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     val thumbBitmap = remember(video.localThumbnailPath) {
         video.localThumbnailPath?.let { path ->
             try {
@@ -2390,166 +2168,69 @@ private fun YouTubeOfflineVideoCard(
         }
     }
 
-    val dateStr = remember(video.downloadedAt, dateSdf) {
-        try {
-            dateSdf.format(Date(video.downloadedAt))
-        } catch (_: Exception) {
-            ""
-        }
-    }
-
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) Color(0xFF272727) else Color(0xFF181818),
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .then(
-                if (isSelected) Modifier.border(1.dp, Color(0xFFFF0000).copy(alpha = 0.7f), RoundedCornerShape(12.dp))
-                else Modifier
-            )
             .clickable(onClick = onClick)
-            .testTag("yt_offline_item_${video.videoId}")
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .testTag("yt_offline_item_${video.videoId}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .width(120.dp)
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.surfaceContainerHigh)
         ) {
-            // 16:9 Video Thumbnail with Duration Badge
-            Box(
-                modifier = Modifier
-                    .width(136.dp)
-                    .height(76.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.Black),
-                contentAlignment = Alignment.Center
-            ) {
-                if (thumbBitmap != null) {
-                    Image(
-                        bitmap = thumbBitmap,
-                        contentDescription = video.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.SmartDisplay,
-                        contentDescription = null,
-                        tint = Color(0xFFFF0000),
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
-
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.65f))
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = "Play Offline",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                if (video.durationText.isNotBlank()) {
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.82f),
-                        shape = RoundedCornerShape(4.dp),
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(4.dp)
-                    ) {
-                        Text(
-                            text = video.durationText,
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                        )
-                    }
-                }
+            if (thumbBitmap != null) {
+                androidx.compose.foundation.Image(
+                    bitmap = thumbBitmap,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
-
-            // Video Details
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
+            if (video.durationText.isNotBlank()) {
                 Text(
-                    text = video.title,
+                    text = video.durationText,
+                    style = MaterialTheme.typography.labelSmall,
                     color = Color.White,
-                    fontSize = 13.5.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Text(
-                    text = video.channelName,
-                    color = Color(0xFFAAAAAA),
-                    fontSize = 11.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Surface(
-                        color = Color(0xFF2BA640).copy(alpha = 0.18f),
-                        shape = RoundedCornerShape(4.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.DownloadDone,
-                                contentDescription = null,
-                                tint = Color(0xFF2BA640),
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Text(
-                                text = YouTubeOfflineRepository.formatFileSize(video.fileSizeBytes),
-                                color = Color(0xFF2BA640),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    if (dateStr.isNotBlank()) {
-                        Text(
-                            text = "• $dateStr",
-                            color = Color(0xFF777777),
-                            fontSize = 10.5.sp
-                        )
-                    }
-                }
-            }
-
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier
-                    .size(34.dp)
-                    .testTag("yt_offline_delete_${video.videoId}")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Delete,
-                    contentDescription = "Delete offline video",
-                    tint = Color(0xFF888888),
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(4.dp)
+                        .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
                 )
             }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isSelected) colors.primary else colors.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${video.channelName}  ·  ${YouTubeOfflineRepository.formatFileSize(video.fileSizeBytes)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        IconButton(
+            onClick = onDelete,
+            modifier = Modifier.testTag("yt_offline_delete_${video.videoId}")
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Delete,
+                contentDescription = "Delete",
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

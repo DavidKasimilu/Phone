@@ -1028,8 +1028,8 @@ private fun BrowserBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (homeMode) {
@@ -1041,11 +1041,11 @@ private fun BrowserBar(
         } else Row(
             modifier = Modifier
                 .weight(1f)
-                .height(38.dp)
-                .clip(RoundedCornerShape(19.dp))
+                .height(44.dp)
+                .clip(RoundedCornerShape(22.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .clickable(enabled = !editing, onClick = onStartEdit)
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (editing) {
@@ -1073,17 +1073,21 @@ private fun BrowserBar(
                     )
                 }
             } else {
-                Icon(
-                    imageVector = if (url.startsWith("https://")) Icons.Filled.Lock else Icons.Filled.Public,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(Modifier.width(8.dp))
+                // Only an insecure page gets a mark; a normal secure page is just its name
+                if (!url.startsWith("https://") && !isNewTabUrl(url)) {
+                    Icon(
+                        imageVector = Icons.Filled.Public,
+                        contentDescription = "Not secure",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(
                     text = hostLabel(url),
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.bodyMedium,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -1095,9 +1099,9 @@ private fun BrowserBar(
 
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .border(1.6.dp, MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(10.dp))
-                .clip(RoundedCornerShape(10.dp))
+                .size(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .clickable(onClick = onOpenTabs)
                 .testTag("browser_tabs_button"),
             contentAlignment = Alignment.Center
@@ -1105,7 +1109,7 @@ private fun BrowserBar(
             Text(
                 text = if (tabCount > 99) ":D" else tabCount.toString(),
                 color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.labelLarge
             )
         }
 
@@ -1179,21 +1183,19 @@ private fun BrowserStartPage(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 20.dp)
-                .padding(top = 90.dp),
+                .padding(top = 110.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // The empty search bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(26.dp))
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(28.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .padding(horizontal = 18.dp),
+                    .padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(10.dp))
                 BasicTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -1224,8 +1226,8 @@ private fun BrowserStartPage(
                             if (cell == null) {
                                 Box(
                                     modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(CircleShape)
+                                        .size(60.dp)
+                                        .clip(RoundedCornerShape(20.dp))
                                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                         .clickable { showAdd = true }
                                         .testTag("browser_add_shortcut"),
@@ -1237,8 +1239,8 @@ private fun BrowserStartPage(
                                 Box {
                                     Box(
                                         modifier = Modifier
-                                            .size(56.dp)
-                                            .clip(CircleShape)
+                                            .size(60.dp)
+                                            .clip(RoundedCornerShape(20.dp))
                                             .background(Color(0xFFF1F3F4))
                                             .combinedClickable(
                                                 onClick = { onGo(cell.url) },

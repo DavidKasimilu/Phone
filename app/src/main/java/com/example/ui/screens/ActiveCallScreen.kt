@@ -203,7 +203,7 @@ fun ActiveCallScreen(
                     number = numberText
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                CallAvatar(name = displayContactName, size = 158.dp)
+                CallAvatar(name = displayContactName, size = 168.dp)
                 Spacer(modifier = Modifier.weight(1f))
             }
 
@@ -226,7 +226,7 @@ fun ActiveCallScreen(
                                 modifier = Modifier.testTag("decline_call_button")
                             ) { handleDecline() }
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text(text = "Decline", color = CallUi.TextSecondary, fontSize = 15.sp)
+                            Text(text = "Decline", color = CallUi.TextSecondary, style = MaterialTheme.typography.labelLarge)
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CallPill(
@@ -237,79 +237,15 @@ fun ActiveCallScreen(
                                 modifier = Modifier.testTag("answer_call_button")
                             ) { handleAnswer() }
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text(text = "Answer", color = CallUi.TextSecondary, fontSize = 15.sp)
+                            Text(text = "Answer", color = CallUi.TextSecondary, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 } else {
-                    AnimatedVisibility(
-                        visible = showMoreSheet,
-                        enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-                        exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 14.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "More",
-                                    color = Color.White,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(start = 6.dp)
-                                )
-                                IconButton(
-                                    onClick = { showMoreSheet = false },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Close,
-                                        contentDescription = "Close More",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            MoreSheetItem(
-                                icon = Icons.Filled.Add,
-                                label = "Add call",
-                                onClick = {
-                                    showMoreSheet = false
-                                    showDialpadSheet = true
-                                }
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            MoreSheetItem(
-                                icon = Icons.Filled.SimCard,
-                                label = "Change SIM",
-                                onClick = {
-                                    showMoreSheet = false
-                                    android.widget.Toast.makeText(context, "SIM swapped to Secondary SIM", android.widget.Toast.LENGTH_SHORT).show()
-                                }
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            MoreSheetItem(
-                                icon = Icons.Filled.RadioButtonChecked,
-                                label = "Record",
-                                onClick = {
-                                    showMoreSheet = false
-                                    android.widget.Toast.makeText(context, "Call recording started", android.widget.Toast.LENGTH_SHORT).show()
-                                }
-                            )
-                        }
-                    }
-
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.Top
                     ) {
                         CallPillButton(
@@ -328,12 +264,6 @@ fun ActiveCallScreen(
                             label = "Speaker",
                             active = callSession.isSpeakerOn,
                             onClick = { OngoingCallHelper.toggleSpeaker(context) }
-                        )
-                        CallPillButton(
-                            icon = Icons.Filled.MoreVert,
-                            label = "More",
-                            active = showMoreSheet,
-                            onClick = { showMoreSheet = !showMoreSheet }
                         )
                     }
 
@@ -384,23 +314,23 @@ fun ActiveCallScreen(
                 onClose = { showDialpadSheet = false }
             )
         }
+    }
 
-        // Proximity sensor ear blackout overlay to prevent accidental touch
-        if (isNearEar) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black)
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                awaitPointerEvent()
-                            }
+    // Proximity sensor ear blackout overlay to prevent accidental touch
+    if (isNearEar) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent()
                         }
                     }
-                    .testTag("ear_proximity_blackout_screen")
-            )
-        }
+                }
+                .testTag("ear_proximity_blackout_screen")
+        )
     }
 }
 

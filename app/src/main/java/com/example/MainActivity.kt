@@ -671,7 +671,8 @@ fun XenoApp(
     // ---- Navigation state & drawer data (hoisted so the Apps tab can use it) ----
         var showAppDrawer by rememberSaveable { mutableStateOf(false) }
         var showVine by rememberSaveable { mutableStateOf(false) }
-        val fabVisible = (uiState.currentTab == XenoTab.BROWSER) &&
+        val fabVisible = false && // the floating launcher is gone everywhere: the bottom bar and Apps replace it
+            
             !showAppDrawer &&
             !showVine &&
             !uiState.isAppAlertsDrawerOpen &&

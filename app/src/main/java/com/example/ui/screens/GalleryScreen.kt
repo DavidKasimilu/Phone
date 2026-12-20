@@ -234,20 +234,11 @@ fun GalleryScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                        .padding(horizontal = 16.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "${photosCount + videosCount} items",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                Text(
+                    text = "Gallery",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Spacer(modifier = Modifier.weight(1f))
 
                 IconButton(
@@ -297,17 +288,16 @@ fun GalleryScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf(
-                    Triple(GalleryTab.IMAGES, if (photosCount > 0) "Photos ($photosCount)" else "Photos", "gallery_tab_images"),
-                    Triple(GalleryTab.VIDEOS, if (videosCount > 0) "Videos ($videosCount)" else "Videos", "gallery_tab_videos")
+                    Triple(GalleryTab.IMAGES, "Photos", "gallery_tab_images"),
+                    Triple(GalleryTab.VIDEOS, "Videos", "gallery_tab_videos")
                 ).forEach { (tab, label, tag) ->
                     val selected = currentTab == tab
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
-                            .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
                             .clickable { currentTab = tab }
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                             .testTag(tag)
@@ -328,22 +318,6 @@ fun GalleryScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(72.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (currentTab == GalleryTab.VIDEOS) {
-                                            if (!hasVideoPermission) Icons.Filled.Lock else Icons.Filled.Videocam
-                                        } else Icons.Filled.Image,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(36.dp)
-                                    )
-                                }
-                            }
 
                             Text(
                                 text = if (currentTab == GalleryTab.VIDEOS) {
@@ -379,8 +353,6 @@ fun GalleryScreen(
                                         onClick = { requestVideoPermissions() },
                                         modifier = Modifier.testTag("empty_grant_video_perm_btn")
                                     ) {
-                                        Icon(Icons.Filled.VideoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
                                         Text("Grant Video Permission")
                                     }
 
@@ -393,8 +365,6 @@ fun GalleryScreen(
                                             },
                                             modifier = Modifier.testTag("empty_add_video_btn")
                                         ) {
-                                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
                                             Text("Import Video")
                                         }
 
@@ -423,8 +393,6 @@ fun GalleryScreen(
                                             },
                                             modifier = Modifier.testTag("empty_add_video_btn")
                                         ) {
-                                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
                                             Text("Import Video")
                                         }
                                     } else {
@@ -432,8 +400,6 @@ fun GalleryScreen(
                                             onClick = onOpenBuiltInCamera,
                                             modifier = Modifier.testTag("empty_open_camera_btn")
                                         ) {
-                                            Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
                                             Text("Open Camera")
                                         }
 
@@ -445,8 +411,6 @@ fun GalleryScreen(
                                             },
                                             modifier = Modifier.testTag("empty_import_photo_btn")
                                         ) {
-                                            Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
                                             Text("Import Photo")
                                         }
                                     }
@@ -1039,12 +1003,11 @@ private fun MonthGroupedGrid(
             item(key = "month_$label", span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 18.dp)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
                 )
             }
             itemsIndexed(
@@ -1244,9 +1207,6 @@ private fun GalleryBottomPill(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (selected) {
-                        Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
-                    }
                     Text(text = label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                 }
             }

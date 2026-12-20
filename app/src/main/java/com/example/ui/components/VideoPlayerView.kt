@@ -85,6 +85,11 @@ import androidx.compose.ui.platform.LocalDensity
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import java.util.Locale
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.TextButton
 
 private val orientationHandler = Handler(Looper.getMainLooper())
 private var pendingOrientationReset: Runnable? = null
@@ -262,7 +267,7 @@ fun VideoPlayerModal(
 
     // In full screen the controls fade away while playing; in normal mode they are always visible
     LaunchedEffect(isFullscreen, isControlsHidden, isPlaying, isUserScrubbing) {
-        if (isFullscreen && !isControlsHidden && isPlaying && !isUserScrubbing) {
+        if (!isControlsHidden && isPlaying && !isUserScrubbing) {
             delay(3200L)
             onToggleHide(true)
         }
@@ -344,61 +349,18 @@ fun VideoPlayerModal(
         else -> Icons.Filled.PlayArrow
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
             .testTag("video_player_modal")
     ) {
-        // ── Top bar (normal mode only) ────────────────────────────────────────────
-        if (!isFullscreen) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = handleClose,
-                    modifier = Modifier.testTag("video_player_close_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Close",
-                        tint = Color.White
-                    )
-                }
-                Text(
-                    text = videoItem.displayName,
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 4.dp)
-                )
-                if (onDeleteVideo != null) {
-                    IconButton(
-                        onClick = { showDeleteDialog = true },
-                        modifier = Modifier.testTag("video_player_delete_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = "Delete video",
-                            tint = Color(0xFFFF6B6B)
-                        )
-                    }
-                }
-            }
-        }
-
-        // ── Video area: always the video's own aspect ratio ─────────────────────────
+        // The video, always in its own aspect ratio
         BoxWithConstraints(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
+                .fillMaxSize()
+                .systemBarsPadding()
+                .displayCutoutPadding()
                 .testTag("video_player_container")
         ) {
             val videoAspect = if (videoWidth > 0 && videoHeight > 0) {
@@ -462,264 +424,154 @@ fun VideoPlayerModal(
                     )
                 }
             }
+        }
 
-            // Tap the video: play/pause in normal mode, show/hide controls in full screen
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        if (isFullscreen) onToggleHide(!isControlsHidden) else togglePlayPause()
-                    }
+        // Tap anywhere to show or hide the controls
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onToggleHide(!isControlsHidden) }
+        )
+
+        if (isBuffering && playbackError == null) {
+            CircularProgressIndicator(
+                color = Color.White,
+                strokeWidth = 2.dp,
+                modifier = Modifier.align(Alignment.Center).size(32.dp)
             )
+        }
 
-            if (isBuffering && playbackError == null) {
-                CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.Center))
-            }
-
-            // Big play button on the paused video (normal mode)
-            if (!isFullscreen && !isPlaying && !isBuffering && playbackError == null) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.55f),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .clickable { togglePlayPause() }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = playPauseIcon,
-                            contentDescription = "Play",
-                            tint = Color.White,
-                            modifier = Modifier.size(38.dp)
-                        )
-                    }
-                }
-            }
-
-            // Full-screen overlay controls
-            if (isFullscreen) {
-                if (!isControlsHidden) {
-                    Box(modifier = Modifier.fillMaxSize().displayCutoutPadding()) {
-                        // Top: exit full screen + title, mute on the right
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .align(Alignment.TopCenter)
-                                .background(
-                                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent))
-                                )
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = { isFullscreen = false }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Exit full screen",
-                                    tint = Color.White
-                                )
-                            }
-                            Text(
-                                text = videoItem.displayName,
-                                color = Color.White,
-                                fontWeight = FontWeight.Normal,
-                                fontSize = 20.sp,
-                                maxLines = 1,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 4.dp)
-                            )
-                            IconButton(onClick = { toggleMute() }) {
-                                Icon(
-                                    imageVector = if (isMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                                    contentDescription = "Mute",
-                                    tint = Color.White
-                                )
-                            }
-                        }
-
-                        // Bottom: times, seek bar, then controls (VLC-like layout)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .align(Alignment.BottomCenter)
-                                .background(
-                                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))
-                                )
-                                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(formatTime(currentPosMs), color = Color.White, fontSize = 15.sp)
-                                Text(formatTime(totalDurationMs), color = Color.White, fontSize = 15.sp)
-                            }
-                            SeekBar(
-                                currentPosMs = currentPosMs,
-                                totalDurationMs = totalDurationMs,
-                                onScrub = { isUserScrubbing = true; currentPosMs = it },
-                                onScrubFinished = {
-                                    videoViewRef?.seekTo(currentPosMs)
-                                    isUserScrubbing = false
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.Start) {
-                                    IconButton(onClick = { toggleMute() }) {
-                                        Icon(
-                                            imageVector = if (isMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                                            contentDescription = "Mute",
-                                            tint = Color.White
-                                        )
-                                    }
-                                    IconButton(onClick = { seekBy(-10000) }) {
-                                        Icon(Icons.Filled.Replay10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(28.dp))
-                                    }
-                                }
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color.Transparent,
-                                    border = androidx.compose.foundation.BorderStroke(3.dp, Color.White),
-                                    modifier = Modifier
-                                        .size(66.dp)
-                                        .clip(CircleShape)
-                                        .clickable { togglePlayPause() }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(playPauseIcon, "Play or pause", tint = Color.White, modifier = Modifier.size(36.dp))
-                                    }
-                                }
-                                Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
-                                    IconButton(onClick = { seekBy(10000) }) {
-                                        Icon(Icons.Filled.Forward10, "Forward 10 seconds", tint = Color.White, modifier = Modifier.size(28.dp))
-                                    }
-                                    IconButton(
-                                        onClick = { isFullscreen = false },
-                                        modifier = Modifier.testTag("video_player_fullscreen_button")
-                                    ) {
-                                        Icon(Icons.Filled.FullscreenExit, "Exit full screen", tint = Color.White)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Playback error
-            if (playbackError != null) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.85f))
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = playbackError ?: "Playback failed",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = {
-                            playbackError = null
-                            isBuffering = true
-                            retryTrigger++
-                        }) { Text("Retry") }
-                        OutlinedButton(onClick = handleClose) { Text("Close", color = Color.White) }
-                    }
-                }
+        if (playbackError != null) {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(playbackError ?: "", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = {
+                    playbackError = null
+                    isBuffering = true
+                    retryTrigger++
+                }) { Text("Retry") }
             }
         }
 
-        // ── Controls under the video (normal mode only) ───────────────────────────
-        if (!isFullscreen) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(formatTime(currentPosMs), color = Color.White, fontSize = 14.sp)
-                    SeekBar(
-                        currentPosMs = currentPosMs,
-                        totalDurationMs = totalDurationMs,
-                        onScrub = { isUserScrubbing = true; currentPosMs = it },
-                        onScrubFinished = {
-                            videoViewRef?.seekTo(currentPosMs)
-                            isUserScrubbing = false
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(formatTime(totalDurationMs), color = Color.White, fontSize = 14.sp)
-                }
-
+        AnimatedVisibility(
+            visible = !isControlsHidden && playbackError == null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(modifier = Modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding()) {
+                // Top: back, name, sound, delete
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                        .align(Alignment.TopCenter)
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)))
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
-                        onClick = { toggleMute() },
-                        modifier = Modifier.testTag("video_player_mute_button")
+                        onClick = { if (isFullscreen) isFullscreen = false else handleClose() },
+                        modifier = Modifier.testTag("video_player_close_button")
                     ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                    }
+                    Text(
+                        text = videoItem.displayName,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { toggleMute() }) {
                         Icon(
                             imageVector = if (isMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                            contentDescription = "Mute",
+                            contentDescription = if (isMuted) "Unmute" else "Mute",
                             tint = Color.White
                         )
                     }
+                    if (onDeleteVideo != null && !isFullscreen) {
+                        IconButton(
+                            onClick = { showDeleteDialog = true },
+                            modifier = Modifier.testTag("video_player_delete_button")
+                        ) {
+                            Icon(Icons.Filled.Delete, "Delete", tint = Color.White)
+                        }
+                    }
+                }
+
+                // Centre: back 10, play/pause, forward 10
+                Row(
+                    modifier = Modifier.align(Alignment.Center),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(24.dp)
+                ) {
                     IconButton(
                         onClick = { seekBy(-10000) },
                         modifier = Modifier.testTag("video_player_rewind_button")
                     ) {
-                        Icon(Icons.Filled.Replay10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(30.dp))
+                        Icon(Icons.Filled.Replay10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(32.dp))
                     }
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.Transparent,
-                        border = androidx.compose.foundation.BorderStroke(3.dp, Color.White),
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .clickable { togglePlayPause() }
-                            .testTag("video_player_play_pause")
+                    IconButton(
+                        onClick = { togglePlayPause() },
+                        modifier = Modifier.size(72.dp).testTag("video_player_play_pause")
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(playPauseIcon, "Play or pause", tint = Color.White, modifier = Modifier.size(36.dp))
-                        }
+                        Icon(playPauseIcon, "Play or pause", tint = Color.White, modifier = Modifier.size(56.dp))
                     }
                     IconButton(
                         onClick = { seekBy(10000) },
                         modifier = Modifier.testTag("video_player_forward_button")
                     ) {
-                        Icon(Icons.Filled.Forward10, "Forward 10 seconds", tint = Color.White, modifier = Modifier.size(30.dp))
+                        Icon(Icons.Filled.Forward10, "Forward 10 seconds", tint = Color.White, modifier = Modifier.size(32.dp))
                     }
-                    IconButton(
-                        onClick = { enterFullscreen() },
-                        modifier = Modifier.testTag("video_player_fullscreen_button")
+                }
+
+                // Bottom: time, seek bar, full screen
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
+                        .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)
+                ) {
+                    SeekBar(
+                        currentPosMs = currentPosMs,
+                        totalDurationMs = totalDurationMs,
+                        onScrub = { pos ->
+                            isUserScrubbing = true
+                            currentPosMs = pos
+                        },
+                        onScrubFinished = {
+                            videoViewRef?.seekTo(currentPosMs)
+                            if (isCompleted && currentPosMs < totalDurationMs) isCompleted = false
+                            isUserScrubbing = false
+                        }
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.Fullscreen, "Full screen", tint = Color.White)
+                        Text(
+                            text = "${formatTime(currentPosMs)} / ${formatTime(totalDurationMs)}",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { if (isFullscreen) isFullscreen = false else enterFullscreen() },
+                            modifier = Modifier.testTag("video_player_fullscreen_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isFullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                                contentDescription = if (isFullscreen) "Exit full screen" else "Full screen",
+                                tint = Color.White
+                            )
+                        }
                     }
                 }
             }

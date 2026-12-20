@@ -124,7 +124,7 @@ private fun iconFor(file: File): Pair<ImageVector, Color> {
         mime.startsWith("image/") -> Icons.Filled.Image to Color(0xFF4FC3F7)
         mime.startsWith("video/") -> Icons.Filled.VideoFile to Color(0xFFBA68C8)
         mime.startsWith("audio/") -> Icons.Filled.AudioFile to Color(0xFFFF8A65)
-        mime == "application/pdf" -> Icons.Filled.PictureAsPdf to MaterialTheme.colorScheme.error
+        mime == "application/pdf" -> Icons.Filled.PictureAsPdf to Color(0xFFEF5350)
         file.extension.lowercase() in listOf("zip", "rar", "7z", "tar", "gz") -> Icons.Filled.Archive to Color(0xFFA1887F)
         else -> Icons.AutoMirrored.Filled.InsertDriveFile to Color(0xFFB0BEC5)
     }

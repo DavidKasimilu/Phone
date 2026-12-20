@@ -65,6 +65,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
+import androidx.compose.material.icons.filled.TextIncrease
+import androidx.compose.material.icons.filled.Search
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -176,52 +180,19 @@ fun DocsManagerScreen(
 
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Google Docs style search pill: menu, search, refresh
-            Row(
+            com.example.ui.components.XenoSearchBar(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                placeholder = selectedFolder?.let { "Search ${it.folderName}" } ?: "Search",
+                leadingIcon = Icons.Filled.Menu,
+                leadingContentDescription = "Menu",
+                onLeadingClick = { showDrawer = true },
+                leadingTestTag = "docs_menu_button",
+                inputTestTag = "docs_search_input",
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
                     .statusBarsPadding()
-                    .clip(RoundedCornerShape(32.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = { showDrawer = true },
-                    modifier = Modifier.testTag("docs_menu_button")
-                ) {
-                    Icon(Icons.Filled.Menu, contentDescription = "Menu", tint = MaterialTheme.colorScheme.onSurface)
-                }
-                androidx.compose.foundation.text.BasicTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 6.dp)
-                        .testTag("docs_search_input"),
-                    decorationBox = { inner ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = selectedFolder?.let { "Search in ${it.folderName}" } ?: "Search Docs",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                            }
-                            inner()
-                        }
-                    }
-                )
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { searchQuery = "" }) {
-                        Icon(Icons.Filled.Clear, contentDescription = "Clear search", tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                }
-            }
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            )
 
             AnimatedVisibility(visible = !hasFullStorageAccess) {
                 StoragePermissionCard(
@@ -238,24 +209,12 @@ fun DocsManagerScreen(
                 )
             }
 
-            // Format chips
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-            ) {
-                DocFormatFilter.entries.forEach { filter ->
-                    FilterChip(
-                        selected = formatFilter == filter,
-                        onClick = { formatFilter = filter },
-                        label = { Text(filter.label) },
-                        shape = RoundedCornerShape(20.dp),
-                        modifier = Modifier.testTag("docs_filter_${filter.name.lowercase(Locale.ROOT)}")
-                    )
-                }
-            }
+            com.example.ui.components.XenoFilterChips(
+                options = DocFormatFilter.entries.map { it to it.label },
+                selected = formatFilter,
+                onSelect = { formatFilter = it },
+                chipTag = { "docs_filter_${it.name.lowercase(Locale.ROOT)}" }
+            )
 
             Text(
                 text = selectedFolder?.folderName ?: "Recent",
@@ -271,25 +230,14 @@ fun DocsManagerScreen(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator()
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "Scanning…",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
                 }
             } else if (visibleDocs.isEmpty()) {
-                EmptyDocsPlaceholder(
-                    title = "No matching documents",
-                    subtitle = "Try another filter or search."
-                )
+                EmptyDocsPlaceholder(title = "No documents", subtitle = "")
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("docs_files_list")
@@ -310,7 +258,7 @@ fun DocsManagerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.55f))
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f))
                     .clickable { showDrawer = false }
             )
             Column(
@@ -735,64 +683,36 @@ private fun DocumentFileRowCard(
         dateSdf.format(Date(item.lastModified))
     }
 
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-        ),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp)
             .testTag("docs_file_card_${item.name}")
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(badgeColor.copy(alpha = 0.15f))
-                    .border(1.dp, badgeColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-            ) {
-                Text(
-                    text = item.fileType.badge,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = badgeColor
-                )
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "${item.fileType.label} • ${item.formattedSize} • $dateFormatted",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            ReadOnlyBadge()
+        Text(
+            text = item.fileType.badge,
+            style = MaterialTheme.typography.labelMedium,
+            color = badgeColor,
+            modifier = Modifier.width(44.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${item.formattedSize}  ·  $dateFormatted",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -809,24 +729,19 @@ private fun EmptyDocsPlaceholder(
             .padding(32.dp)
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = Icons.Filled.Description,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                modifier = Modifier.size(56.dp)
-            )
-            Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                color = MaterialTheme.colorScheme.onSurface
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (subtitle.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -846,7 +761,7 @@ internal fun InAppReadOnlyDocumentViewer(
     var loadedContent by remember(document.id) { mutableStateOf<LoadedDocumentContent?>(null) }
     var textFontSizeSp by remember { mutableIntStateOf(15) }
     var pdfZoomPercent by remember { mutableIntStateOf(100) }
-    var showLineNumbers by remember { mutableStateOf(true) }
+    var showLineNumbers by remember { mutableStateOf(false) }
     var showFindBar by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
 
@@ -855,32 +770,22 @@ internal fun InAppReadOnlyDocumentViewer(
         loadedContent = onLoadContent(document)
     }
 
+    var showMore by remember { mutableStateOf(false) }
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         topBar = {
             TopAppBar(
+                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                ),
                 title = {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = document.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            ReadOnlyBadge()
-                        }
-                        Text(
-                            text = "${document.fileType.label} • ${document.formattedSize} • ${document.folderName}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        text = document.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 },
                 navigationIcon = {
                     IconButton(
@@ -889,53 +794,48 @@ internal fun InAppReadOnlyDocumentViewer(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to folder"
+                            contentDescription = "Back"
                         )
                     }
                 },
                 actions = {
                     if (document.fileType == DocFileType.PDF) {
+                        // One button: steps the zoom 100 -> 150 -> 200 and back
                         IconButton(
-                            onClick = { pdfZoomPercent = (pdfZoomPercent - 25).coerceAtLeast(100) },
-                            enabled = pdfZoomPercent > 100
+                            onClick = { pdfZoomPercent = if (pdfZoomPercent >= 200) 100 else pdfZoomPercent + 50 }
                         ) {
-                            Icon(Icons.Filled.ZoomOut, contentDescription = "Zoom Out")
-                        }
-                        Text(
-                            text = "$pdfZoomPercent%",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        IconButton(
-                            onClick = { pdfZoomPercent = (pdfZoomPercent + 25).coerceAtMost(225) },
-                            enabled = pdfZoomPercent < 225
-                        ) {
-                            Icon(Icons.Filled.ZoomIn, contentDescription = "Zoom In")
+                            Icon(
+                                imageVector = if (pdfZoomPercent >= 200) Icons.Filled.ZoomOut else Icons.Filled.ZoomIn,
+                                contentDescription = "Zoom"
+                            )
                         }
                     } else {
-                        IconButton(
-                            onClick = { showFindBar = !showFindBar }
-                        ) {
-                            Icon(Icons.Filled.Search, contentDescription = "Find in document")
+                        IconButton(onClick = { showFindBar = !showFindBar }) {
+                            Icon(Icons.Filled.Search, contentDescription = "Find")
                         }
+                        // One button: steps the text size and wraps around
                         IconButton(
-                            onClick = { textFontSizeSp = (textFontSizeSp - 2).coerceAtLeast(11) }
+                            onClick = { textFontSizeSp = if (textFontSizeSp >= 23) 13 else textFontSizeSp + 2 }
                         ) {
-                            Icon(Icons.Filled.TextDecrease, contentDescription = "Decrease font size")
-                        }
-                        IconButton(
-                            onClick = { textFontSizeSp = (textFontSizeSp + 2).coerceAtMost(26) }
-                        ) {
-                            Icon(Icons.Filled.TextIncrease, contentDescription = "Increase font size")
+                            Icon(Icons.Filled.TextIncrease, contentDescription = "Text size")
                         }
                         if (document.fileType == DocFileType.TXT) {
-                            IconButton(
-                                onClick = { showLineNumbers = !showLineNumbers }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.FormatListNumbered,
-                                    contentDescription = "Toggle line numbers"
-                                )
+                            Box {
+                                IconButton(onClick = { showMore = true }) {
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "More")
+                                }
+                                androidx.compose.material3.DropdownMenu(
+                                    expanded = showMore,
+                                    onDismissRequest = { showMore = false }
+                                ) {
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(if (showLineNumbers) "Hide line numbers" else "Line numbers") },
+                                        onClick = {
+                                            showLineNumbers = !showLineNumbers
+                                            showMore = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -949,23 +849,11 @@ internal fun InAppReadOnlyDocumentViewer(
                 .padding(innerPadding)
         ) {
             AnimatedVisibility(visible = showFindBar && document.fileType != DocFileType.PDF) {
-                OutlinedTextField(
-                    value = findQuery,
-                    onValueChange = { findQuery = it },
-                    placeholder = { Text("Find text in document...") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (findQuery.isNotEmpty()) {
-                            IconButton(onClick = { findQuery = "" }) {
-                                Icon(Icons.Filled.Clear, contentDescription = "Clear")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                com.example.ui.components.XenoSearchBar(
+                    query = findQuery,
+                    onQueryChange = { findQuery = it },
+                    placeholder = "Find",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                 )
             }
 
@@ -975,21 +863,13 @@ internal fun InAppReadOnlyDocumentViewer(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator()
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = "Opening ${document.name} (Read-Only)...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
                     }
                 }
 
                 is LoadedDocumentContent.ErrorContent -> {
                     EmptyDocsPlaceholder(
-                        title = "Cannot Open Document",
+                        title = "Can't open this file",
                         subtitle = content.message
                     )
                 }

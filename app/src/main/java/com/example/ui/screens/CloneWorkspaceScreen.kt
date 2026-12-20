@@ -113,6 +113,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.models.ClonedAppInstance
 import com.example.ui.components.AppIconImage
 import com.example.ui.components.parseHexColor
+import androidx.compose.material.icons.filled.Home
 
 /**
  * Retains minimized Clone Space WebViews in memory so that when a clone app is minimized
@@ -2612,6 +2613,8 @@ fun CloneWorkspaceScreen(
             // The page gets the whole screen: no toolbar, just a small floating three-dot menu
             if (!isWebVideoFullscreen && customVideoView == null) {
                 val menuItems = buildList {
+                    // Leaves the app but keeps it running in the background
+                    add(FloatingMenuItem("Home", Icons.Filled.Home) { onMinimizeWorkspace() })
                     if (isYoutube) {
                         add(
                             FloatingMenuItem("Download this video", Icons.Filled.Download) {

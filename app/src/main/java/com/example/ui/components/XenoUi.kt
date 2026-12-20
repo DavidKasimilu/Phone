@@ -64,6 +64,7 @@ fun XenoSearchBar(
     leadingContentDescription: String? = null,
     onLeadingClick: (() -> Unit)? = null,
     inputTestTag: String? = null,
+    leadingTestTag: String? = null,
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
@@ -79,7 +80,12 @@ fun XenoSearchBar(
             modifier = Modifier.padding(horizontal = Spacing.xs)
         ) {
             if (onLeadingClick != null) {
-                IconButton(onClick = onLeadingClick, modifier = Modifier.size(Sizing.minTouch)) {
+                IconButton(
+                    onClick = onLeadingClick,
+                    modifier = Modifier
+                        .size(Sizing.minTouch)
+                        .then(if (leadingTestTag != null) Modifier.testTag(leadingTestTag) else Modifier)
+                ) {
                     Icon(
                         imageVector = leadingIcon,
                         contentDescription = leadingContentDescription,
@@ -142,7 +148,8 @@ fun <T> XenoFilterChips(
     selected: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(horizontal = Spacing.screenEdge)
+    contentPadding: PaddingValues = PaddingValues(horizontal = Spacing.screenEdge),
+    chipTag: ((T) -> String)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     LazyRow(
@@ -156,7 +163,8 @@ fun <T> XenoFilterChips(
                 onClick = { onSelect(value) },
                 modifier = Modifier
                     .height(40.dp)
-                    .semantics { this.selected = isSelected },
+                    .semantics { this.selected = isSelected }
+                    .then(if (chipTag != null) Modifier.testTag(chipTag(value)) else Modifier),
                 shape = MaterialTheme.shapes.large,
                 color = if (isSelected) colors.secondaryContainer else Color.Transparent,
                 border = if (isSelected) null else BorderStroke(1.dp, colors.outlineVariant)

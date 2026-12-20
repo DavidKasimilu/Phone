@@ -76,6 +76,7 @@ import com.example.ui.components.FloatingMenuButton
 import com.example.ui.components.FloatingMenuItem
 import com.example.ui.components.GlobalSwipeDownTracker
 import com.example.ui.components.InAppPicker
+import androidx.compose.material.icons.filled.Home
 
 /*
  * WhatsApp Web and Instagram, rebuilt from scratch as two thin, phone-first WebView screens.
@@ -990,6 +991,7 @@ private fun SocialWebHost(
 
         FloatingMenuButton(
             items = listOfNotNull(
+                FloatingMenuItem("Home", Icons.Filled.Home) { onMinimize() },
                 if (isWhatsApp && WaCallHolder.popup != null && WaCallHolder.shown) {
                     FloatingMenuItem("End call window", Icons.Filled.Close) { closeCallWindow() }
                 } else null,

@@ -222,208 +222,80 @@ fun MusicPlayerScreen(
             .background(MaterialTheme.colorScheme.background)
             .testTag("clone_space_music_player_screen")
     ) {
-        // Header Bar
-        Surface(
-            tonalElevation = 0.dp,
-            color = MaterialTheme.colorScheme.background,
-            modifier = Modifier.fillMaxWidth()
+        // Header: back, title, two quiet actions
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.testTag("music_player_back_btn")
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .testTag("music_player_back_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to Clone Space"
-                        )
-                    }
-
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(MaterialTheme.colorScheme.primary, Color(0xFF3E6FD9))
-                                )
-                            )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Headphones,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    Column {
-                        Text(
-                            text = "Music",
-                            fontSize = 26.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.LockClock,
-                                contentDescription = null,
-                                tint = Color(0xFF10B981),
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                text = "Plays when screen sleeps • ${tracks.size} MP3s",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    FilledTonalIconButton(
-                        onClick = { importMp3Launcher.launch(arrayOf("audio/*")) },
-                        modifier = Modifier
-                            .size(38.dp)
-                            .testTag("music_import_mp3_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = "Import MP3 Files",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    FilledTonalIconButton(
-                        onClick = onRefreshScan,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .testTag("music_rescan_device_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = "Scan Device for MP3s",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Text(
+                text = "Music",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(
+                onClick = { importMp3Launcher.launch(arrayOf("audio/*")) },
+                modifier = Modifier.testTag("music_import_mp3_btn")
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = "Import", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(
+                onClick = onRefreshScan,
+                modifier = Modifier.testTag("music_rescan_device_btn")
+            ) {
+                Icon(Icons.Filled.Refresh, contentDescription = "Scan device", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
-        // Search & Filter Tabs Row
-        Column(
+        // Search and sections
+        com.example.ui.components.XenoSearchBar(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            placeholder = "Search",
+            inputTestTag = "music_search_input",
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+        )
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            androidx.compose.foundation.text.BasicTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("music_search_input"),
-                decorationBox = { inner ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp)
+            MusicSection.entries.forEach { tab ->
+                val selected = section == tab
+                Text(
+                    text = if (tab == MusicSection.TRACKS) "Songs" else if (tab == MusicSection.FAVORITES) "Favourites" else tab.label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable {
+                            section = tab
+                            openedGroup = null
+                            selectedTab = if (tab == MusicSection.FAVORITES) MusicFilterTab.FAVORITES else MusicFilterTab.ALL_SONGS
+                        }
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                        .testTag(
+                            when (tab) {
+                                MusicSection.TRACKS -> "music_tab_all"
+                                MusicSection.FAVORITES -> "music_tab_favorites"
+                                else -> "music_tab_${tab.name.lowercase()}"
+                            }
                         )
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (searchQuery.isEmpty()) {
-                                Text("Search", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                            }
-                            inner()
-                        }
-                        if (searchQuery.isNotEmpty()) {
-                            Icon(
-                                imageVector = Icons.Filled.Clear,
-                                contentDescription = "Clear search",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clickable { searchQuery = "" }
-                            )
-                        }
-                    }
-                }
-            )
-
-            // Samsung Music style tabs: Tracks | Albums | Artists | Folders | Favourites
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MusicSection.entries.forEach { tab ->
-                    val selected = section == tab
-                    val label = when (tab) {
-                        MusicSection.TRACKS -> "Tracks (${tracks.size})"
-                        MusicSection.FAVORITES -> "Favourites ($favoriteCount)"
-                        else -> tab.label
-                    }
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
-                            .clickable {
-                                section = tab
-                                openedGroup = null
-                                selectedTab = if (tab == MusicSection.FAVORITES) MusicFilterTab.FAVORITES else MusicFilterTab.ALL_SONGS
-                            }
-                            .padding(horizontal = 16.dp, vertical = 9.dp)
-                            .testTag(
-                                when (tab) {
-                                    MusicSection.TRACKS -> "music_tab_all"
-                                    MusicSection.FAVORITES -> "music_tab_favorites"
-                                    else -> "music_tab_${tab.name.lowercase()}"
-                                }
-                            )
-                    )
-                }
+                )
             }
         }
 
@@ -439,12 +311,7 @@ fun MusicPlayerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    CircularProgressIndicator()
-                    Text(
-                        text = "Scanning…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
                 }
             } else if (isGroupSection && openedGroup == null) {
                 LazyColumn(
@@ -463,20 +330,6 @@ fun MusicPlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(if (section == MusicSection.ARTISTS) 28.dp else 14.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                            ) {
-                                Icon(
-                                    imageVector = if (section == MusicSection.FOLDERS) Icons.Filled.FolderOpen else Icons.Filled.MusicNote,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(26.dp)
-                                )
-                            }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = row.first,
@@ -497,9 +350,7 @@ fun MusicPlayerScreen(
             } else if (filteredTracks.isEmpty()) {
                 Card(
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                    ),
+                    colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(24.dp)
@@ -512,21 +363,6 @@ fun MusicPlayerScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
-                        ) {
-                            Icon(
-                                imageVector = if (selectedTab == MusicFilterTab.FAVORITES) Icons.Filled.FavoriteBorder else Icons.Filled.MusicNote,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(32.dp)
-                            )
-                        }
-
                         Text(
                             text = when {
                                 selectedTab == MusicFilterTab.FAVORITES -> "No favourites"
@@ -539,12 +375,7 @@ fun MusicPlayerScreen(
                         )
 
                         Text(
-                            text = when {
-                                selectedTab == MusicFilterTab.FAVORITES ->
-                                    "Tap the heart on a song to add it."
-                                else ->
-                                    "Scan your device or import files."
-                            },
+                            text = if (selectedTab == MusicFilterTab.FAVORITES) "Tap the heart on a song." else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -569,18 +400,14 @@ fun MusicPlayerScreen(
                                 },
                                 modifier = Modifier.testTag("empty_scan_mp3_btn")
                             ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Scan Device")
+                                Text("Scan")
                             }
 
                             FilledTonalButton(
                                 onClick = { importMp3Launcher.launch(arrayOf("audio/*")) },
                                 modifier = Modifier.testTag("empty_import_mp3_btn")
                             ) {
-                                Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Import MP3")
+                                Text("Import")
                             }
                         }
 
@@ -683,99 +510,50 @@ private fun MusicTrackRowCard(
     onPlayClick: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = if (isCurrentTrack) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent,
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onPlayClick)
-            .testTag("music_track_row_$index")
+            .padding(start = 12.dp, top = 8.dp, bottom = 8.dp)
+            .testTag("music_track_row_$index"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = track.title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (isCurrentTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = if (track.durationMs > 0L) "${track.artist}  ·  ${formatMusicDuration(track.durationMs)}" else track.artist,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (isCurrentTrack && isPlaying) {
+            Icon(
+                imageVector = Icons.Filled.GraphicEq,
+                contentDescription = "Playing",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        IconButton(
+            onClick = onToggleFavorite,
+            modifier = Modifier.testTag("music_track_fav_btn_$index")
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(
-                        if (isCurrentTrack) {
-                            Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primary, Color(0xFF3E6FD9)))
-                        } else {
-                            Brush.verticalGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
-                                )
-                            )
-                        }
-                    )
-            ) {
-                Icon(
-                    imageVector = when {
-                        isPlaying -> Icons.Filled.GraphicEq
-                        isCurrentTrack -> Icons.Filled.Equalizer
-                        else -> Icons.Filled.MusicNote
-                    },
-                    contentDescription = null,
-                    tint = if (isCurrentTrack) Color.White else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = track.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (isCurrentTrack) FontWeight.Medium else FontWeight.Normal,
-                    color = if (isCurrentTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = track.artist,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (track.durationMs > 0L) {
-                        Text(
-                            text = "\u2022 ${formatMusicDuration(track.durationMs)}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            IconButton(
-                onClick = onToggleFavorite,
-                modifier = Modifier
-                    .size(40.dp)
-                    .testTag("music_track_fav_btn_$index")
-            ) {
-                Icon(
-                    imageVector = if (track.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = if (track.isFavorite) "Remove from Favourites" else "Add to Favourites",
-                    tint = if (track.isFavorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Icon(
+                imageVector = if (track.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                contentDescription = if (track.isFavorite) "Remove from favourites" else "Add to favourites",
+                tint = if (track.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }
@@ -802,300 +580,168 @@ private fun NowPlayingControlDeck(
     val safeDuration = durationMs.coerceAtLeast(1L)
     val computedFraction = (currentPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
     val activeSliderValue = if (isDraggingSlider) sliderDragFraction else computedFraction
+    val colors = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
 
     Surface(
-        tonalElevation = 8.dp,
-        shadowElevation = 12.dp,
+        color = colors.surfaceContainer,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("music_now_playing_deck")
     ) {
-        var expanded by remember { mutableStateOf(false) }
         if (!expanded) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { expanded = true }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.background)
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Filled.GraphicEq else Icons.Filled.MusicNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = currentTrack?.title ?: "Select a song to play",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = currentTrack?.artist ?: "Tap a track in the list",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                IconButton(
-                    onClick = onPlayPause,
-                    enabled = currentTrack != null,
-                    modifier = Modifier.testTag("music_mini_play_pause_btn")
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onNext,
-                    enabled = currentTrack != null
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipNext,
-                        contentDescription = "Next Track",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-            }
-        } else
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // Collapse handle + large album art tile (Samsung Music full player)
-            Box(
-                modifier = Modifier
-                    .size(width = 44.dp, height = 5.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .clickable { expanded = false }
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(180.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(MaterialTheme.colorScheme.background)
-            ) {
-                Icon(
-                    imageVector = if (isPlaying) Icons.Filled.GraphicEq else Icons.Filled.MusicNote,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(72.dp)
+            Column(modifier = Modifier.clickable { expanded = true }) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { computedFraction },
+                    modifier = Modifier.fillMaxWidth().height(2.dp),
+                    color = colors.primary,
+                    trackColor = colors.surfaceContainerHighest
                 )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            // Top Row: Track info + Favourite Heart Toggle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(MaterialTheme.colorScheme.primary, Color(0xFF3E6FD9))
-                                )
-                            )
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Filled.GraphicEq else Icons.Filled.MusicNote,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = currentTrack?.title ?: "Select an MP3 to Play",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            text = currentTrack?.title ?: "Not playing",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (currentTrack != null) {
+                            Text(
+                                text = currentTrack.artist,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onPlayPause,
+                        modifier = Modifier.testTag("music_mini_play_pause_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = colors.onSurface
+                        )
+                    }
+                    IconButton(onClick = onNext) {
+                        Icon(Icons.Filled.SkipNext, contentDescription = "Next", tint = colors.onSurface)
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(colors.outlineVariant)
+                        .clickable { expanded = false }
+                )
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = currentTrack?.let { "${it.artist} • ${it.folderName}" }
-                                ?: "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = currentTrack?.title ?: "Not playing",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
+                        )
+                        if (currentTrack != null) {
+                            Text(
+                                text = currentTrack.artist,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    val isFav = currentTrack?.isFavorite == true
+                    IconButton(
+                        onClick = onToggleFavorite,
+                        modifier = Modifier.testTag("music_deck_favorite_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (isFav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            contentDescription = if (isFav) "Remove from favourites" else "Add to favourites",
+                            tint = if (isFav) colors.primary else colors.onSurfaceVariant
                         )
                     }
                 }
 
-                IconButton(
-                    onClick = onToggleFavorite,
-                    enabled = currentTrack != null,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .testTag("music_deck_favorite_btn")
-                ) {
-                    val isFav = currentTrack?.isFavorite == true
-                    Icon(
-                        imageVector = if (isFav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                        contentDescription = if (isFav) "Unfavourite" else "Favourite",
-                        tint = if (isFav) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-            }
-
-            // Seek Slider & Timestamps
-            Column(modifier = Modifier.fillMaxWidth()) {
                 Slider(
                     value = activeSliderValue,
-                    onValueChange = { frac ->
-                        onSliderDragChange(true, frac)
-                    },
+                    onValueChange = { frac -> onSliderDragChange(true, frac) },
                     onValueChangeFinished = {
-                        val targetMs = (sliderDragFraction * safeDuration).toLong()
+                        onSeekTo((sliderDragFraction * safeDuration).toLong())
                         onSliderDragChange(false, sliderDragFraction)
-                        onSeekTo(targetMs)
                     },
                     enabled = currentTrack != null,
                     colors = SliderDefaults.colors(
-                        thumbColor = MaterialTheme.colorScheme.primary,
-                        activeTrackColor = MaterialTheme.colorScheme.primary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(26.dp)
+                        thumbColor = colors.primary,
+                        activeTrackColor = colors.primary,
+                        inactiveTrackColor = colors.surfaceContainerHighest
+                    )
                 )
+                val shownPos = if (isDraggingSlider) (sliderDragFraction * safeDuration).toLong() else currentPositionMs
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(formatMusicDuration(shownPos), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    Text(formatMusicDuration(durationMs), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val displayedPos = if (isDraggingSlider) {
-                        (sliderDragFraction * safeDuration).toLong()
-                    } else {
-                        currentPositionMs
+                    IconButton(onClick = onToggleShuffle, modifier = Modifier.testTag("music_deck_shuffle_btn")) {
+                        Icon(
+                            Icons.Filled.Shuffle, contentDescription = "Shuffle",
+                            tint = if (isShuffle) colors.primary else colors.onSurfaceVariant
+                        )
                     }
-                    Text(
-                        text = formatMusicDuration(displayedPos),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = formatMusicDuration(if (durationMs > 0L) durationMs else 0L),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Playback Transport Controls: Shuffle, Previous, Play/Pause, Next, Repeat
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = onToggleShuffle,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .testTag("music_deck_shuffle_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Shuffle,
-                        contentDescription = "Toggle Shuffle",
-                        tint = if (isShuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                FilledTonalIconButton(
-                    onClick = onPrevious,
-                    enabled = currentTrack != null,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("music_deck_previous_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipPrevious,
-                        contentDescription = "Previous Track",
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-
-                FilledIconButton(
-                    onClick = onPlayPause,
-                    enabled = currentTrack != null,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .size(60.dp)
-                        .testTag("music_deck_play_pause_btn")
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
-
-                FilledTonalIconButton(
-                    onClick = onNext,
-                    enabled = currentTrack != null,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("music_deck_next_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipNext,
-                        contentDescription = "Next Track",
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-
-                IconButton(
-                    onClick = onToggleRepeat,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .testTag("music_deck_repeat_btn")
-                ) {
-                    Icon(
-                        imageVector = if (isRepeatOne) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                        contentDescription = "Toggle Repeat",
-                        tint = if (isRepeatOne) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    IconButton(onClick = onPrevious, modifier = Modifier.testTag("music_deck_previous_btn")) {
+                        Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", tint = colors.onSurface)
+                    }
+                    androidx.compose.material3.FilledIconButton(
+                        onClick = onPlayPause,
+                        modifier = Modifier.size(56.dp).testTag("music_deck_play_pause_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    IconButton(onClick = onNext, modifier = Modifier.testTag("music_deck_next_btn")) {
+                        Icon(Icons.Filled.SkipNext, contentDescription = "Next", tint = colors.onSurface)
+                    }
+                    IconButton(onClick = onToggleRepeat, modifier = Modifier.testTag("music_deck_repeat_btn")) {
+                        Icon(
+                            imageVector = if (isRepeatOne) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                            contentDescription = "Repeat",
+                            tint = if (isRepeatOne) colors.primary else colors.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }

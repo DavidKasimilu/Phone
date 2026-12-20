@@ -175,6 +175,7 @@ private sealed class FmDialog {
     object NewFile : FmDialog()
     data class Rename(val file: File) : FmDialog()
     data class Delete(val files: List<File>) : FmDialog()
+    data class Extract(val file: File) : FmDialog()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -214,6 +215,7 @@ fun FileManagerScreen(
     var clipboardMove by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<FmDialog?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
+    var selMenuOpen by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var viewer by remember { mutableStateOf<FileViewerTarget?>(null) }
 
@@ -244,6 +246,30 @@ fun FileManagerScreen(
         }
     }
 
+    // Zip: a single item is named after itself, several become "Archive.zip"
+    fun doZip(items: List<File>) {
+        val where = current
+        val name = if (items.size == 1) {
+            (if (items[0].isDirectory) items[0].name else items[0].nameWithoutExtension) + ".zip"
+        } else "Archive.zip"
+        selection = emptySet()
+        runOp("Zip") {
+            zipItems(items, uniqueTarget(where, name))
+            withContext(Dispatchers.Main) { toast("Zipped") }
+        }
+    }
+
+    // Unzip: "here" extracts next to the zip; otherwise into a new folder named like the zip
+    fun doUnzip(zip: File, intoFolder: Boolean) {
+        val where = zip.parentFile ?: current
+        selection = emptySet()
+        runOp("Unzip") {
+            val dest = if (intoFolder) uniqueTarget(where, zip.nameWithoutExtension) else where
+            val count = unzipTo(zip, dest)
+            withContext(Dispatchers.Main) { toast(if (count == 1) "1 file" else "$count files") }
+        }
+    }
+
     val selectedFiles = entries.filter { it.absolutePath in selection }
     val atTop = current.absolutePath == storageRoot.absolutePath || current.parentFile == null
 
@@ -269,7 +295,7 @@ fun FileManagerScreen(
         ) {
             if (selection.isEmpty()) {
                 IconButton(onClick = { if (atTop) onClose() else current.parentFile?.let { current = it } }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Up", tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Up", tint = MaterialTheme.colorScheme.onSurface)
                 }
                 Row(
                     modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState(Int.MAX_VALUE)),
@@ -279,7 +305,7 @@ fun FileManagerScreen(
                     val parts = rel.split('/').filter { it.isNotEmpty() }
                     Text(
                         "Storage",
-                        color = if (parts.isEmpty()) Color.White else MaterialTheme.colorScheme.primary,
+                        color = if (parts.isEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { current = storageRoot }.padding(6.dp)
                     )
@@ -290,7 +316,7 @@ fun FileManagerScreen(
                         Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             part,
-                            color = if (i == parts.lastIndex) Color.White else MaterialTheme.colorScheme.primary,
+                            color = if (i == parts.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { current = target }.padding(6.dp)
@@ -298,16 +324,14 @@ fun FileManagerScreen(
                     }
                 }
                 Box {
-                    IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, "Menu", tint = Color.White) }
+                    IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, "Menu", tint = MaterialTheme.colorScheme.onSurface) }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text("New folder") },
-                            leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) },
                             onClick = { menuOpen = false; dialog = FmDialog.NewFolder }
                         )
                         DropdownMenuItem(
                             text = { Text("New file") },
-                            leadingIcon = { Icon(Icons.Filled.NoteAdd, null) },
                             onClick = { menuOpen = false; dialog = FmDialog.NewFile }
                         )
                         DropdownMenuItem(
@@ -338,29 +362,52 @@ fun FileManagerScreen(
                     }
                 }
             } else {
-                IconButton(onClick = { selection = emptySet() }) { Icon(Icons.Filled.Close, "Cancel", tint = Color.White) }
-                Text("${selection.size} selected", color = Color.White, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                IconButton(onClick = { selection = emptySet() }) { Icon(Icons.Filled.Close, "Cancel", tint = MaterialTheme.colorScheme.onSurface) }
+                Text("${selection.size} selected", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 IconButton(onClick = { selection = entries.map { it.absolutePath }.toSet() }) {
-                    Icon(Icons.Filled.SelectAll, "Select all", tint = Color.White)
+                    Icon(Icons.Filled.SelectAll, "Select all", tint = MaterialTheme.colorScheme.onSurface)
                 }
                 IconButton(onClick = { clipboard = selectedFiles; clipboardMove = false; selection = emptySet(); toast("Copied") }) {
-                    Icon(Icons.Filled.ContentCopy, "Copy", tint = Color.White)
+                    Icon(Icons.Filled.ContentCopy, "Copy", tint = MaterialTheme.colorScheme.onSurface)
                 }
                 IconButton(onClick = { clipboard = selectedFiles; clipboardMove = true; selection = emptySet(); toast("Ready to move") }) {
-                    Icon(Icons.Filled.ContentCut, "Cut", tint = Color.White)
-                }
-                if (selectedFiles.size == 1) {
-                    IconButton(onClick = { dialog = FmDialog.Rename(selectedFiles[0]) }) {
-                        Icon(Icons.Filled.DriveFileRenameOutline, "Rename", tint = Color.White)
-                    }
-                    if (selectedFiles[0].isFile) {
-                        IconButton(onClick = { shareFile(context, selectedFiles[0]) }) {
-                            Icon(Icons.Filled.Share, "Share", tint = Color.White)
-                        }
-                    }
+                    Icon(Icons.Filled.ContentCut, "Cut", tint = MaterialTheme.colorScheme.onSurface)
                 }
                 IconButton(onClick = { dialog = FmDialog.Delete(selectedFiles) }) {
                     Icon(Icons.Filled.Delete, "Delete", tint = MaterialTheme.colorScheme.error)
+                }
+                Box {
+                    IconButton(onClick = { selMenuOpen = true }) {
+                        Icon(Icons.Filled.MoreVert, "More", tint = MaterialTheme.colorScheme.onSurface)
+                    }
+                    DropdownMenu(expanded = selMenuOpen, onDismissRequest = { selMenuOpen = false }) {
+                        if (selectedFiles.size == 1) {
+                            DropdownMenuItem(
+                                text = { Text("Rename") },
+                                onClick = { selMenuOpen = false; dialog = FmDialog.Rename(selectedFiles[0]) }
+                            )
+                            if (selectedFiles[0].isFile) {
+                                DropdownMenuItem(
+                                    text = { Text("Share") },
+                                    onClick = { selMenuOpen = false; shareFile(context, selectedFiles[0]) }
+                                )
+                            }
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Zip") },
+                            onClick = { selMenuOpen = false; doZip(selectedFiles) }
+                        )
+                        if (selectedFiles.size == 1 && selectedFiles[0].isZipFile()) {
+                            DropdownMenuItem(
+                                text = { Text("Unzip here") },
+                                onClick = { selMenuOpen = false; doUnzip(selectedFiles[0], intoFolder = false) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Unzip to folder") },
+                                onClick = { selMenuOpen = false; doUnzip(selectedFiles[0], intoFolder = true) }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -369,7 +416,7 @@ fun FileManagerScreen(
 
         if (!allowed) {
             Column(
-                modifier = Modifier.fillMaxWidth().background(Color(0xFF2A2417)).padding(14.dp),
+                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text("Allow file access.", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
@@ -389,7 +436,7 @@ fun FileManagerScreen(
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (entries.isEmpty()) {
                 Text(
-                    if (current.canRead()) "This folder is empty" else "Can't read this folder",
+                    if (current.canRead()) "Empty" else "Can't read this folder",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.Center)
                 )
@@ -403,13 +450,15 @@ fun FileManagerScreen(
                             modifier = Modifier
                                 .animateItem()
                                 .fillMaxWidth()
-                                .background(if (selected) Color(0xFF263447) else Color.Transparent)
+                                .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                                 .combinedClickable(
                                     onClick = {
                                         if (selection.isNotEmpty()) {
                                             selection = if (selected) selection - file.absolutePath else selection + file.absolutePath
                                         } else if (file.isDirectory) {
                                             current = file
+                                        } else if (file.isZipFile()) {
+                                            dialog = FmDialog.Extract(file)
                                         } else if (file.extension.equals("apk", true)) {
                                             openFile(context, file) // the system installer
                                         } else {
@@ -450,10 +499,8 @@ fun FileManagerScreen(
                 modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.ContentPaste, null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(10.dp))
                 Text(
-                    "${clipboard.size} item(s) to ${if (clipboardMove) "move" else "copy"}",
+                    "${clipboard.size} to ${if (clipboardMove) "move" else "copy"}",
                     color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f)
                 )
                 TextButton(onClick = { clipboard = emptyList() }) { Text("Cancel") }
@@ -551,6 +598,26 @@ fun FileManagerScreen(
                 dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } }
             )
         }
+        is FmDialog.Extract -> {
+            AlertDialog(
+                onDismissRequest = { dialog = null },
+                title = { Text(d.file.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                text = {
+                    Column {
+                        TextButton(
+                            onClick = { dialog = null; doUnzip(d.file, intoFolder = false) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Unzip here", modifier = Modifier.fillMaxWidth()) }
+                        TextButton(
+                            onClick = { dialog = null; doUnzip(d.file, intoFolder = true) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Unzip to \"${d.file.nameWithoutExtension}\"", maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth()) }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } }
+            )
+        }
         null -> {}
     }
 }
@@ -581,11 +648,11 @@ fun DownloadsScreen(
             modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
-            Text("Downloads", color = Color.White, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MaterialTheme.colorScheme.onSurface) }
+            Text("Downloads", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             IconButton(onClick = {
                 onShowInFiles(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath)
-            }) { Icon(Icons.Filled.FolderOpen, "Open folder", tint = Color.White) }
+            }) { Icon(Icons.Filled.FolderOpen, "Open folder", tint = MaterialTheme.colorScheme.onSurface) }
         }
         if (items.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

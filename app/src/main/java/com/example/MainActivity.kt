@@ -671,7 +671,7 @@ fun XenoApp(
     // ---- Navigation state & drawer data (hoisted so the Apps tab can use it) ----
         var showAppDrawer by rememberSaveable { mutableStateOf(false) }
         var showVine by rememberSaveable { mutableStateOf(false) }
-        val fabVisible = (uiState.currentTab == XenoTab.BROWSER || uiState.currentTab == XenoTab.CLONE_SPACE) &&
+        val fabVisible = (uiState.currentTab == XenoTab.BROWSER) &&
             !showAppDrawer &&
             !showVine &&
             !uiState.isAppAlertsDrawerOpen &&
@@ -778,7 +778,9 @@ fun XenoApp(
 
     val showBottomBar = !isImmersiveVideoActive &&
         (isWideScreen || uiState.activeChatThread == null) &&
-        uiState.currentTab in setOf(XenoTab.CALLS, XenoTab.CONTACTS, XenoTab.MESSAGES, XenoTab.APPS, XenoTab.SETTINGS)
+        (uiState.currentTab in setOf(XenoTab.CALLS, XenoTab.CONTACTS, XenoTab.MESSAGES, XenoTab.APPS, XenoTab.SETTINGS) ||
+            // the clone manager (no clone open) is a normal screen; an open clone is full screen
+            (uiState.currentTab == XenoTab.CLONE_SPACE && uiState.activeSpaceInstanceId == null))
 
     // Normal full-screen phone app Scaffold (no floating window)
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {

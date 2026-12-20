@@ -95,12 +95,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
+import androidx.compose.material3.MaterialTheme
 
-private val FmBg = Color(0xFF131313)
-private val FmBar = Color(0xFF1B1B1B)
-private val FmText = Color(0xFFEDEDED)
-private val FmSub = Color(0xFF9A9A9F)
-private val FmAccent = Color(0xFF8AB4F8)
 
 internal fun formatBytes(bytes: Long): String {
     if (bytes < 0) return "—"
@@ -128,7 +124,7 @@ private fun iconFor(file: File): Pair<ImageVector, Color> {
         mime.startsWith("image/") -> Icons.Filled.Image to Color(0xFF4FC3F7)
         mime.startsWith("video/") -> Icons.Filled.VideoFile to Color(0xFFBA68C8)
         mime.startsWith("audio/") -> Icons.Filled.AudioFile to Color(0xFFFF8A65)
-        mime == "application/pdf" -> Icons.Filled.PictureAsPdf to Color(0xFFEF5350)
+        mime == "application/pdf" -> Icons.Filled.PictureAsPdf to MaterialTheme.colorScheme.error
         file.extension.lowercase() in listOf("zip", "rar", "7z", "tar", "gz") -> Icons.Filled.Archive to Color(0xFFA1887F)
         else -> Icons.AutoMirrored.Filled.InsertDriveFile to Color(0xFFB0BEC5)
     }
@@ -265,10 +261,10 @@ fun FileManagerScreen(
         return
     }
 
-    Column(modifier = modifier.fillMaxSize().background(FmBg).testTag("file_manager")) {
+    Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest).testTag("file_manager")) {
         // ---- top bar -------------------------------------------------------------------------
         Row(
-            modifier = Modifier.fillMaxWidth().background(FmBar).padding(horizontal = 4.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (selection.isEmpty()) {
@@ -283,19 +279,19 @@ fun FileManagerScreen(
                     val parts = rel.split('/').filter { it.isNotEmpty() }
                     Text(
                         "Storage",
-                        color = if (parts.isEmpty()) Color.White else FmAccent,
-                        fontSize = 15.sp,
+                        color = if (parts.isEmpty()) Color.White else MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { current = storageRoot }.padding(6.dp)
                     )
                     var walk = storageRoot
                     parts.forEachIndexed { i, part ->
                         walk = File(walk, part)
                         val target = walk
-                        Text("›", color = FmSub)
+                        Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             part,
-                            color = if (i == parts.lastIndex) Color.White else FmAccent,
-                            fontSize = 15.sp,
+                            color = if (i == parts.lastIndex) Color.White else MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { current = target }.padding(6.dp)
                         )
@@ -343,7 +339,7 @@ fun FileManagerScreen(
                 }
             } else {
                 IconButton(onClick = { selection = emptySet() }) { Icon(Icons.Filled.Close, "Cancel", tint = Color.White) }
-                Text("${selection.size} selected", color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Text("${selection.size} selected", color = Color.White, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 IconButton(onClick = { selection = entries.map { it.absolutePath }.toSet() }) {
                     Icon(Icons.Filled.SelectAll, "Select all", tint = Color.White)
                 }
@@ -364,19 +360,19 @@ fun FileManagerScreen(
                     }
                 }
                 IconButton(onClick = { dialog = FmDialog.Delete(selectedFiles) }) {
-                    Icon(Icons.Filled.Delete, "Delete", tint = Color(0xFFFF8A80))
+                    Icon(Icons.Filled.Delete, "Delete", tint = MaterialTheme.colorScheme.error)
                 }
             }
         }
 
-        if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp), color = FmAccent)
+        if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp), color = MaterialTheme.colorScheme.primary)
 
         if (!allowed) {
             Column(
                 modifier = Modifier.fillMaxWidth().background(Color(0xFF2A2417)).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Allow access to all files to browse and change files outside this app.", color = FmText, fontSize = 13.sp)
+                Text("Allow file access.", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
                 Button(onClick = {
                     try {
                         val i = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
@@ -394,7 +390,7 @@ fun FileManagerScreen(
             if (entries.isEmpty()) {
                 Text(
                     if (current.canRead()) "This folder is empty" else "Can't read this folder",
-                    color = FmSub,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.Center)
                 )
             } else {
@@ -426,20 +422,20 @@ fun FileManagerScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                                if (selected) Icon(Icons.Filled.Check, null, tint = FmAccent, modifier = Modifier.size(28.dp))
+                                if (selected) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                                 else Icon(icon, null, tint = tint, modifier = Modifier.size(30.dp))
                             }
                             Spacer(Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(file.name, color = FmText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(file.name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     text = if (file.isDirectory) {
                                         "${file.list()?.size ?: 0} items · ${fmt.format(Date(file.lastModified()))}"
                                     } else {
                                         "${formatBytes(file.length())} · ${fmt.format(Date(file.lastModified()))}"
                                     },
-                                    color = FmSub,
-                                    fontSize = 12.sp
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             }
                         }
@@ -451,14 +447,14 @@ fun FileManagerScreen(
         // ---- paste bar -----------------------------------------------------------------------
         if (clipboard.isNotEmpty()) {
             Row(
-                modifier = Modifier.fillMaxWidth().background(FmBar).padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.ContentPaste, null, tint = FmAccent)
+                Icon(Icons.Filled.ContentPaste, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(10.dp))
                 Text(
                     "${clipboard.size} item(s) to ${if (clipboardMove) "move" else "copy"}",
-                    color = FmText, fontSize = 13.sp, modifier = Modifier.weight(1f)
+                    color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f)
                 )
                 TextButton(onClick = { clipboard = emptyList() }) { Text("Cancel") }
                 Button(onClick = {
@@ -550,7 +546,7 @@ fun FileManagerScreen(
                         dialog = null
                         selection = emptySet()
                         runOp("Delete") { victims.forEach { check(it.deleteRecursively()) { "can't delete ${it.name}" } } }
-                    }) { Text("Delete", color = Color(0xFFFF8A80)) }
+                    }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                 },
                 dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } }
             )
@@ -580,20 +576,20 @@ fun DownloadsScreen(
         return
     }
 
-    Column(modifier = modifier.fillMaxSize().background(FmBg).testTag("downloads_screen")) {
+    Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest).testTag("downloads_screen")) {
         Row(
-            modifier = Modifier.fillMaxWidth().background(FmBar).padding(4.dp),
+            modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
-            Text("Downloads", color = Color.White, fontSize = 18.sp, modifier = Modifier.weight(1f))
+            Text("Downloads", color = Color.White, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             IconButton(onClick = {
                 onShowInFiles(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath)
             }) { Icon(Icons.Filled.FolderOpen, "Open folder", tint = Color.White) }
         }
         if (items.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No downloads yet", color = FmSub)
+                Text("No downloads yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -630,7 +626,7 @@ private fun DownloadRow(
             Icon(icon, null, tint = tint, modifier = Modifier.size(30.dp))
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(item.fileName, color = FmText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(item.fileName, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val status = when (item.state) {
                     TransferState.QUEUED -> "Waiting…"
                     TransferState.RUNNING ->
@@ -639,15 +635,15 @@ private fun DownloadRow(
                     TransferState.FAILED -> "Failed"
                     TransferState.DONE -> formatBytes(if (item.total > 0) item.total else item.bytes)
                 }
-                Text(status, color = if (item.state == TransferState.FAILED) Color(0xFFFF8A80) else FmSub, fontSize = 12.sp)
+                Text(status, color = if (item.state == TransferState.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             if (item.state == TransferState.DONE && file != null) {
                 IconButton(onClick = { file.parentFile?.let { onShowInFiles(it.absolutePath) } }) {
-                    Icon(Icons.Filled.FolderOpen, "Show in files", tint = FmSub)
+                    Icon(Icons.Filled.FolderOpen, "Show in files", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             IconButton(onClick = { DownloadTracker.cancel(context, item.id) }) {
-                Icon(if (running) Icons.Filled.Close else Icons.Filled.Delete, if (running) "Cancel" else "Delete", tint = FmSub)
+                Icon(if (running) Icons.Filled.Close else Icons.Filled.Delete, if (running) "Cancel" else "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (running) {
@@ -656,10 +652,10 @@ private fun DownloadRow(
                 LinearProgressIndicator(
                     progress = { item.fraction },
                     modifier = Modifier.fillMaxWidth().height(3.dp),
-                    color = FmAccent, trackColor = Color(0xFF3A3A3C)
+                    color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                 )
             } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp), color = FmAccent, trackColor = Color(0xFF3A3A3C))
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp), color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
             }
         }
     }

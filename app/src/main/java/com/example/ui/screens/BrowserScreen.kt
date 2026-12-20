@@ -125,6 +125,7 @@ import com.example.data.models.BrowserHistoryItem
 import com.example.data.models.WebTab
 import com.example.ui.components.GlobalSwipeDownTracker
 import com.example.ui.components.InAppPicker
+import androidx.compose.material3.MaterialTheme
 
 /**
  * Global pool for Browser WebViews so every open tab keeps its page, scroll position and session
@@ -198,9 +199,13 @@ private fun hostLabel(url: String): String {
     }
 }
 
-private val BarColor = Color(0xFF1B1B1B)
-private val PillColor = Color(0xFF2C2C2E)
-private val PageColor = Color(0xFF131313)
+// Browser chrome colours come from the theme (surfaceContainerLow / High / Lowest).
+
+/** Tracks scroll direction for the address bar without ever touching Compose state. */
+private class ScrollGuard {
+    var accum = 0
+    var lastToggle = 0L
+}
 
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
@@ -233,7 +238,7 @@ fun BrowserScreen(
 
     if (activeTab == null) {
         LaunchedEffect(Unit) { onOpenNewTab(NEW_TAB_URL) }
-        Box(modifier = modifier.fillMaxSize().background(PageColor))
+        Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest))
         return
     }
 
@@ -259,7 +264,10 @@ fun BrowserScreen(
     var customView by remember { mutableStateOf<View?>(null) }
     var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     var pendingPermission by remember { mutableStateOf<PermissionRequest?>(null) }
-    var scrollAccum by remember { mutableIntStateOf(0) }
+    val scrollGuard = remember(tabId) { ScrollGuard() }
+    // Bumped to rebuild the page view after the web engine's renderer process died
+    var rebuildNonce by remember(tabId) { mutableIntStateOf(0) }
+    var rendererGone by remember(tabId) { mutableStateOf(false) }
 
     // Google account: signing in happens on Google's own page; the cookies make the whole browser signed in
     var googleSignedIn by remember { mutableStateOf(GoogleAccount.isSignedIn()) }
@@ -374,16 +382,15 @@ fun BrowserScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(PageColor)
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .imePadding()
             .testTag("browser_screen")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            AnimatedVisibility(
-                visible = barVisible || editing || isNewTabUrl(activeTab.url) || progress < 100 || loadError != null,
-                enter = expandVertically(),
-                exit = shrinkVertically()
-            ) {
+            // The bar changes in ONE step. Animating it resized the page on every frame, which shifted
+            // the scroll position, which toggled the bar again (the "jumping" while scrolling). Page
+            // loading no longer forces it back either: loading progress used to flip it in and out.
+            if (barVisible || editing || isNewTabUrl(activeTab.url) || loadError != null) {
                 Column {
                     BrowserBar(
                         url = liveUrl,
@@ -437,7 +444,7 @@ fun BrowserScreen(
                         LinearProgressIndicator(
                             progress = { progress / 100f },
                             modifier = Modifier.fillMaxWidth().height(2.dp),
-                            color = Color(0xFF8AB4F8),
+                            color = MaterialTheme.colorScheme.primary,
                             trackColor = Color.Transparent
                         )
                     } else {
@@ -495,7 +502,7 @@ fun BrowserScreen(
                         }
                     )
                 } else {
-                    key(tabId) {
+                    key(tabId, rebuildNonce) {
                         AndroidView(
                             modifier = Modifier.fillMaxSize(),
                             factory = { ctx ->
@@ -536,16 +543,35 @@ fun BrowserScreen(
 
                                 GlobalSwipeDownTracker.attachToWebView(wv)
 
-                                // The page itself decides when the address bar leaves: scroll down = hide, up = show
-                                wv.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+                                // Scrolling down hides the address bar, scrolling up shows it. Guarded so that the
+                                // re-layout caused by the bar itself, page loads and big jumps never count as scrolling.
+                                wv.setOnScrollChangeListener { v, _, scrollY, _, oldScrollY ->
+                                    val now = android.os.SystemClock.uptimeMillis()
                                     val dy = scrollY - oldScrollY
+                                    val density = v.resources.displayMetrics.density
+                                    val settling = now - scrollGuard.lastToggle < 450
                                     if (scrollY < 12) {
-                                        scrollAccum = 0
-                                        barVisible = true
+                                        scrollGuard.accum = 0
+                                        if (!barVisible && !settling) {
+                                            barVisible = true
+                                            scrollGuard.lastToggle = now
+                                        }
+                                    } else if (progress in 1..99 || settling || kotlin.math.abs(dy) > 800) {
+                                        scrollGuard.accum = 0
                                     } else {
-                                        scrollAccum = if ((dy > 0) == (scrollAccum > 0)) scrollAccum + dy else dy
-                                        if (scrollAccum > 40) barVisible = false
-                                        else if (scrollAccum < -24) barVisible = true
+                                        scrollGuard.accum =
+                                            if ((dy > 0) == (scrollGuard.accum > 0)) scrollGuard.accum + dy else dy
+                                        if (barVisible && scrollGuard.accum > 72 * density &&
+                                            scrollY > 160 * density && v.canScrollVertically(1)
+                                        ) {
+                                            barVisible = false
+                                            scrollGuard.lastToggle = now
+                                            scrollGuard.accum = 0
+                                        } else if (!barVisible && scrollGuard.accum < -40 * density) {
+                                            barVisible = true
+                                            scrollGuard.lastToggle = now
+                                            scrollGuard.accum = 0
+                                        }
                                     }
                                 }
 
@@ -643,16 +669,35 @@ fun BrowserScreen(
 
                                     override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                                         if (currentTabId == tabId && request?.isForMainFrame == true) {
-                                            loadError = error?.description?.toString() ?: "Couldn't load this page"
+                                            val reason = error?.description?.toString().orEmpty()
+                                            // A load that was cancelled (new tap, redirect, download) is not a failure
+                                            if (!reason.contains("ERR_ABORTED", ignoreCase = true)) {
+                                                loadError = reason.ifBlank { "error" }
+                                            }
                                         }
+                                    }
+
+                                    // The web engine's renderer was killed (usually low memory). Returning true keeps the
+                                    // whole app alive; the page is rebuilt when the user taps Try again.
+                                    override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                                        if (currentTabId == tabId) {
+                                            rendererGone = true
+                                            loadError = "renderer"
+                                            progress = 100
+                                            latestOnLoading(false, 100)
+                                        }
+                                        view?.post { BrowserWebViewPool.remove(tabId) }
+                                        return true
                                     }
                                 }
 
                                 wv.webChromeClient = object : WebChromeClient() {
                                     override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                         if (currentTabId != tabId) return
-                                        progress = newProgress
-                                        if (newProgress < 100) latestOnLoading(true, newProgress)
+                                        // Only a handful of UI updates per load, and none touch app-wide state
+                                        if (newProgress >= 100 || newProgress < progress || newProgress - progress >= 8) {
+                                            progress = newProgress
+                                        }
                                     }
 
                                     override fun onReceivedTitle(view: WebView?, title: String?) {
@@ -780,33 +825,36 @@ fun BrowserScreen(
                         exit = fadeOut(tween(220))
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxSize().background(PageColor),
+                            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
                             androidx.compose.material3.CircularProgressIndicator(
                                 modifier = Modifier.size(28.dp),
                                 strokeWidth = 2.dp,
-                                color = Color(0xFF8AB4F8)
+                                color = MaterialTheme.colorScheme.primary
                             )
-                            Spacer(Modifier.height(14.dp))
-                            Text(hostLabel(liveUrl), color = Color(0xFF9A9A9F), fontSize = 13.sp)
                         }
                     }
 
-                    loadError?.let { message ->
+                    loadError?.let { _ ->
                         Column(
-                            modifier = Modifier.fillMaxSize().background(PageColor).padding(32.dp),
+                            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Text("Can't open this page", color = Color.White, fontSize = 18.sp)
-                            Spacer(Modifier.height(8.dp))
-                            Text(message, color = Color(0xFFB0B0B0), fontSize = 13.sp)
-                            Spacer(Modifier.height(16.dp))
+                            Text("Can't open this page", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
+                            Spacer(Modifier.height(12.dp))
                             TextButton(onClick = {
                                 loadError = null
-                                webView?.reload()
+                                if (rendererGone) {
+                                    rendererGone = false
+                                    contentVisible = false
+                                    webView = null
+                                    rebuildNonce++
+                                } else {
+                                    webView?.reload()
+                                }
                             }) { Text("Try again") }
                         }
                     }
@@ -822,24 +870,22 @@ fun BrowserScreen(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 18.dp)
                     .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xE62C2C2E))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f))
                     .clickable(onClick = onOpenDownloads)
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .width(220.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Download, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (activeTransfers.size == 1) activeTransfers[0].fileName else "${activeTransfers.size} downloads",
-                        color = Color.White,
-                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     if (overall >= 0f) {
-                        Text("${(overall * 100).toInt()}%", color = Color(0xFF8AB4F8), fontSize = 12.sp)
+                        Text("${(overall * 100).toInt()}%", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -847,14 +893,14 @@ fun BrowserScreen(
                     LinearProgressIndicator(
                         progress = { overall },
                         modifier = Modifier.fillMaxWidth().height(3.dp),
-                        color = Color(0xFF8AB4F8),
-                        trackColor = Color(0xFF3A3A3C)
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                     )
                 } else {
                     LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth().height(3.dp),
-                        color = Color(0xFF8AB4F8),
-                        trackColor = Color(0xFF3A3A3C)
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                     )
                 }
             }
@@ -982,7 +1028,7 @@ private fun BrowserBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(BarColor)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -990,27 +1036,27 @@ private fun BrowserBar(
             // Home screen: no address bar, just a quick new-tab button, the tab count and the menu
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onNewTab) {
-                Icon(Icons.Filled.Add, "New tab", tint = Color.White)
+                Icon(Icons.Filled.Add, "New tab", tint = MaterialTheme.colorScheme.onSurface)
             }
         } else Row(
             modifier = Modifier
                 .weight(1f)
                 .height(38.dp)
                 .clip(RoundedCornerShape(19.dp))
-                .background(PillColor)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .clickable(enabled = !editing, onClick = onStartEdit)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (editing) {
-                Icon(Icons.Filled.Search, null, tint = Color(0xFF9A9A9F), modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 BasicTextField(
                     value = field,
                     onValueChange = { field = it },
                     singleLine = true,
-                    textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
-                    cursorBrush = SolidColor(Color(0xFF8AB4F8)),
+                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { onSubmit(field.text) }),
                     modifier = Modifier
@@ -1020,7 +1066,7 @@ private fun BrowserBar(
                 if (field.text.isNotEmpty()) {
                     Icon(
                         Icons.Filled.Close, "Clear",
-                        tint = Color(0xFF9A9A9F),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .size(20.dp)
                             .clickable { field = TextFieldValue("") }
@@ -1030,14 +1076,14 @@ private fun BrowserBar(
                 Icon(
                     imageVector = if (url.startsWith("https://")) Icons.Filled.Lock else Icons.Filled.Public,
                     contentDescription = null,
-                    tint = Color(0xFF9A9A9F),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = hostLabel(url),
-                    color = Color.White,
-                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -1049,67 +1095,59 @@ private fun BrowserBar(
 
         Box(
             modifier = Modifier
-                .size(30.dp)
-                .border(1.6.dp, Color(0xFFD0D0D0), RoundedCornerShape(8.dp))
-                .clip(RoundedCornerShape(8.dp))
+                .size(40.dp)
+                .border(1.6.dp, MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .clickable(onClick = onOpenTabs)
                 .testTag("browser_tabs_button"),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = if (tabCount > 99) ":D" else tabCount.toString(),
-                color = Color.White,
-                fontSize = 12.sp
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodySmall
             )
         }
 
         Box {
             IconButton(onClick = { onMenuToggle(true) }) {
-                Icon(Icons.Filled.MoreVert, "Menu", tint = Color.White)
+                Icon(Icons.Filled.MoreVert, "Menu", tint = MaterialTheme.colorScheme.onSurface)
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { onMenuToggle(false) }) {
                 DropdownMenuItem(
                     text = { Text("New tab") },
-                    leadingIcon = { Icon(Icons.Filled.Add, null) },
                     onClick = { onMenuToggle(false); onNewTab() }
                 )
                 if (canGoForward) {
                     DropdownMenuItem(
                         text = { Text("Forward") },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, null) },
                         onClick = { onMenuToggle(false); onForward() }
                     )
                 }
                 DropdownMenuItem(
                     text = { Text("Refresh") },
-                    leadingIcon = { Icon(Icons.Filled.Refresh, null) },
                     onClick = { onMenuToggle(false); onReload() }
                 )
                 DropdownMenuItem(
-                    text = { Text(if (downloadsActive > 0) "Downloads ($downloadsActive active)" else "Downloads") },
-                    leadingIcon = { Icon(Icons.Filled.Download, null) },
+                    text = { Text("Downloads") },
                     onClick = { onMenuToggle(false); onDownloads() }
                 )
                 DropdownMenuItem(
                     text = { Text("Files") },
-                    leadingIcon = { Icon(Icons.Filled.FolderOpen, null) },
                     onClick = { onMenuToggle(false); onFiles() }
                 )
                 DropdownMenuItem(
                     text = { Text("History") },
-                    leadingIcon = { Icon(Icons.Filled.History, null) },
                     onClick = { onMenuToggle(false); onHistory() }
                 )
                 if (canAddShortcut) {
                     DropdownMenuItem(
-                        text = { Text(if (shortcutSaved) "On home screen" else "Add shortcut") },
-                        leadingIcon = { Icon(Icons.Filled.Add, null) },
+                        text = { Text(if (shortcutSaved) "Added" else "Add shortcut") },
                         onClick = { onMenuToggle(false); onAddShortcut() }
                     )
                 }
                 DropdownMenuItem(
                     text = { Text(if (isDesktop) "Mobile site" else "Desktop site") },
-                    leadingIcon = { Icon(Icons.Filled.DesktopWindows, null) },
                     onClick = { onMenuToggle(false); onToggleDesktop() }
                 )
             }
@@ -1136,7 +1174,7 @@ private fun BrowserStartPage(
     var showAdd by remember { mutableStateOf(false) }
     var removeMenuFor by remember { mutableStateOf<String?>(null) }
 
-    Box(modifier = Modifier.fillMaxSize().background(PageColor)) {
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1150,22 +1188,22 @@ private fun BrowserStartPage(
                     .fillMaxWidth()
                     .height(52.dp)
                     .clip(RoundedCornerShape(26.dp))
-                    .background(PillColor)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.Search, null, tint = Color(0xFF9A9A9F))
+                Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(10.dp))
                 BasicTextField(
                     value = query,
                     onValueChange = { query = it },
                     singleLine = true,
-                    textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
-                    cursorBrush = SolidColor(Color(0xFF8AB4F8)),
+                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { onGo(query) }),
                     decorationBox = { inner ->
-                        if (query.isEmpty()) Text("Search or type a URL", color = Color(0xFF8E8E93), fontSize = 16.sp)
+                        if (query.isEmpty()) Text("Search or type a URL", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                         inner()
                     },
                     modifier = Modifier.weight(1f)
@@ -1188,15 +1226,13 @@ private fun BrowserStartPage(
                                     modifier = Modifier
                                         .size(56.dp)
                                         .clip(CircleShape)
-                                        .background(PillColor)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                         .clickable { showAdd = true }
                                         .testTag("browser_add_shortcut"),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Filled.Add, contentDescription = "Add shortcut", tint = Color(0xFFD0D0D0))
+                                    Icon(Icons.Filled.Add, contentDescription = "Add shortcut", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Spacer(Modifier.height(6.dp))
-                                Text("Add", color = Color(0xFF9A9A9F), fontSize = 11.sp, maxLines = 1)
                             } else {
                                 Box {
                                     Box(
@@ -1219,7 +1255,6 @@ private fun BrowserStartPage(
                                     ) {
                                         DropdownMenuItem(
                                             text = { Text("Remove shortcut") },
-                                            leadingIcon = { Icon(Icons.Filled.Delete, null) },
                                             onClick = {
                                                 removeMenuFor = null
                                                 onRemoveShortcut(cell.id)
@@ -1230,8 +1265,8 @@ private fun BrowserStartPage(
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     cell.title.ifBlank { cell.host },
-                                    color = Color(0xFFD0D0D0),
-                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1251,19 +1286,19 @@ private fun BrowserStartPage(
                 .padding(top = 6.dp, start = 16.dp)
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(if (signedIn) Color(0xFF1A73E8) else PillColor)
+                .background(if (signedIn) Color(0xFF1A73E8) else MaterialTheme.colorScheme.surfaceContainerHigh)
                 .clickable(onClick = onProfileClick)
                 .testTag("browser_profile_circle"),
             contentAlignment = Alignment.Center
         ) {
             val initial = profileName?.trim()?.firstOrNull()?.uppercaseChar()
             if (signedIn && initial != null) {
-                Text(initial.toString(), color = Color.White, fontSize = 18.sp)
+                Text(initial.toString(), color = Color(0xFFFFFFFF), style = MaterialTheme.typography.bodyLarge)
             } else {
                 Icon(
                     Icons.Filled.Person,
                     contentDescription = if (signedIn) "Google account" else "Sign in to Google",
-                    tint = if (signedIn) Color.White else Color(0xFFB0B0B0),
+                    tint = if (signedIn) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -1319,8 +1354,8 @@ private fun ShortcutLogo(shortcut: BrowserShortcut) {
     coil.compose.SubcomposeAsyncImage(
         model = shortcut.logoUrl,
         contentDescription = shortcut.title,
-        loading = { Text(letter, color = Color(0xFF3C4043), fontSize = 22.sp) },
-        error = { Text(letter, color = Color(0xFF3C4043), fontSize = 22.sp) },
+        loading = { Text(letter, color = Color(0xFF3C4043), style = MaterialTheme.typography.titleLarge) },
+        error = { Text(letter, color = Color(0xFF3C4043), style = MaterialTheme.typography.titleLarge) },
         modifier = Modifier.size(34.dp)
     )
 }
@@ -1342,7 +1377,7 @@ private fun TabSwitcher(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF161616))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
     ) {
         Row(
@@ -1350,11 +1385,11 @@ private fun TabSwitcher(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onDismiss) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MaterialTheme.colorScheme.onSurface)
             }
-            Text("${tabs.size} tabs", color = Color.White, fontSize = 18.sp, modifier = Modifier.weight(1f))
+            Text("${tabs.size} tabs", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             IconButton(onClick = onNewTab) {
-                Icon(Icons.Filled.Add, "New tab", tint = Color.White)
+                Icon(Icons.Filled.Add, "New tab", tint = MaterialTheme.colorScheme.onSurface)
             }
         }
         LazyColumn(
@@ -1369,7 +1404,7 @@ private fun TabSwitcher(
                         .animateItem()
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (isActive) Color(0xFF2A3A55) else Color(0xFF232325))
+                        .background(if (isActive) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
                         .clickable { onSelect(tab.id) }
                         .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -1377,21 +1412,21 @@ private fun TabSwitcher(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = tab.title.ifBlank { hostLabel(tab.url) },
-                            color = Color.White,
-                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = hostLabel(tab.url),
-                            color = Color(0xFF9A9A9F),
-                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                     IconButton(onClick = { onClose(tab.id) }) {
-                        Icon(Icons.Filled.Close, "Close tab", tint = Color(0xFFB0B0B0))
+                        Icon(Icons.Filled.Close, "Close tab", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -1409,7 +1444,7 @@ private fun HistoryPanel(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF161616))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
     ) {
         Row(
@@ -1417,18 +1452,18 @@ private fun HistoryPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onDismiss) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MaterialTheme.colorScheme.onSurface)
             }
-            Text("History", color = Color.White, fontSize = 18.sp, modifier = Modifier.weight(1f))
+            Text("History", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             if (history.isNotEmpty()) {
                 IconButton(onClick = onClear) {
-                    Icon(Icons.Filled.Delete, "Clear history", tint = Color.White)
+                    Icon(Icons.Filled.Delete, "Clear history", tint = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
         if (history.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Nothing here yet", color = Color(0xFF9A9A9F))
+                Text("No history", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -1441,15 +1476,15 @@ private fun HistoryPanel(
                     ) {
                         Text(
                             text = item.title.ifBlank { hostLabel(item.url) },
-                            color = Color.White,
-                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = item.url,
-                            color = Color(0xFF9A9A9F),
-                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1484,17 +1519,19 @@ private fun DownloadDoneBanner(item: TransferItem, onOpen: () -> Unit, onDismiss
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF2C2C2E))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
                 .testTag("download_done_banner"),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Filled.Download, contentDescription = null, tint = Color(0xFF8AB4F8), modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Download complete", color = Color(0xFF9A9A9F), fontSize = 12.sp)
-                Text(item.fileName, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            Text(
+                text = item.fileName,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
             TextButton(onClick = onOpen) { Text("Open") }
         }
     }

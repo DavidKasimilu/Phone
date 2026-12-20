@@ -58,6 +58,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import androidx.compose.material3.MaterialTheme
 
 // ---------------------------------------------------------------------------------------------
 // Data
@@ -202,7 +203,7 @@ private fun CalendarContent(
 
     Box(
         modifier = modifier
-            .background(UtilityBg)
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .testTag("calendar_screen"),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -216,10 +217,10 @@ private fun CalendarContent(
                 onBack = onClose,
                 actions = {
                     IconButton(onClick = { shiftMonth(-1) }) {
-                        Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous month", tint = Color(0xFFE6E6E6))
+                        Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous month", tint = MaterialTheme.colorScheme.onSurface)
                     }
                     IconButton(onClick = { shiftMonth(1) }) {
-                        Icon(Icons.Filled.ChevronRight, contentDescription = "Next month", tint = Color(0xFFE6E6E6))
+                        Icon(Icons.Filled.ChevronRight, contentDescription = "Next month", tint = MaterialTheme.colorScheme.onSurface)
                     }
                     // Jump to today
                     Box(
@@ -228,7 +229,7 @@ private fun CalendarContent(
                             .padding(start = 4.dp, end = 8.dp)
                             .size(36.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .border(2.dp, Color(0xFFE6E6E6), RoundedCornerShape(10.dp))
+                            .border(2.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(10.dp))
                             .clickable {
                                 year = todayCal.get(Calendar.YEAR)
                                 month = todayCal.get(Calendar.MONTH)
@@ -238,8 +239,8 @@ private fun CalendarContent(
                     ) {
                         Text(
                             text = todayCal.get(Calendar.DAY_OF_MONTH).toString(),
-                            color = Color(0xFFE6E6E6),
-                            fontSize = 15.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -253,9 +254,9 @@ private fun CalendarContent(
                         year == todayCal.get(Calendar.YEAR) && month == todayCal.get(Calendar.MONTH)
                     Text(
                         text = name,
-                        color = if (isToday) Color.White else Color(0xFFB0B0B0),
+                        color = if (isToday) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                        fontSize = 15.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .weight(1f)
@@ -322,8 +323,8 @@ private fun CalendarContent(
 
         FloatingActionButton(
             onClick = { addForKey = selectedKey ?: todayKey },
-            containerColor = Color(0xFFD9D9D9),
-            contentColor = Color(0xFF111111),
+            containerColor = MaterialTheme.colorScheme.onSurface,
+            contentColor = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -353,13 +354,13 @@ private fun CalendarContent(
             ) {
                 Text(
                     text = SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(calendarOf(sel).time),
-                    color = Color(0xFFE6E6E6),
-                    fontSize = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 if (holiday == null && dayEvents.isEmpty()) {
-                    Text("No events", color = Color(0xFF9E9E9E), fontSize = 16.sp)
+                    Text("No events", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 }
                 if (holiday != null) {
                     EventRow(title = holiday, color = HolidayColor, onDelete = null)
@@ -376,11 +377,11 @@ private fun CalendarContent(
                     onClick = { addForKey = sel },
                     modifier = Modifier
                         .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xFF3A3A3A))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, tint = Color(0xFFE6E6E6))
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
                     Spacer(modifier = Modifier.size(6.dp))
-                    Text("Add event", color = Color(0xFFE6E6E6))
+                    Text("Add event", color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
@@ -418,15 +419,15 @@ private fun EventRow(title: String, color: Color, onDelete: (() -> Unit)?) {
         )
         Text(
             text = title,
-            color = Color(0xFFE6E6E6),
-            fontSize = 17.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier
                 .weight(1f)
                 .padding(start = 14.dp)
         )
         if (onDelete != null) {
             IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, contentDescription = "Delete event", tint = Color(0xFFF2B8B5))
+                Icon(Icons.Filled.Delete, contentDescription = "Delete event", tint = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -445,7 +446,7 @@ private fun DayCell(
         modifier = modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (inMonth) Color(0xFF1B1B1B) else Color(0xFF161616))
+            .background(if (inMonth) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest)
             .clickable(onClick = onClick)
             .padding(horizontal = 2.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -459,12 +460,12 @@ private fun DayCell(
         ) {
             Text(
                 text = day.toString(),
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
                 color = when {
-                    isToday -> Color(0xFF111111)
-                    inMonth -> Color(0xFFE6E6E6)
-                    else -> Color(0xFF6E6E6E)
+                    isToday -> MaterialTheme.colorScheme.surface
+                    inMonth -> MaterialTheme.colorScheme.onSurface
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
             )
         }
@@ -473,7 +474,7 @@ private fun DayCell(
             Text(
                 text = title,
                 color = Color.White,
-                fontSize = 10.sp,
+                style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Clip,
                 modifier = Modifier
@@ -487,8 +488,8 @@ private fun DayCell(
         if (chips.size > 2) {
             Text(
                 text = "+${chips.size - 2}",
-                color = Color(0xFFB0B0B0),
-                fontSize = 10.sp
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall
             )
         }
     }

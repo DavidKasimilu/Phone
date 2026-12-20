@@ -53,6 +53,7 @@ import java.math.BigDecimal
 import java.math.MathContext
 import kotlin.math.abs
 import kotlin.math.floor
+import androidx.compose.material3.MaterialTheme
 
 // ---------------------------------------------------------------------------------------------
 // Expression engine
@@ -312,10 +313,6 @@ private fun dayLabel(timestamp: Long): String {
 // UI
 // ---------------------------------------------------------------------------------------------
 
-private val KeyNumber = Color(0xFF333333)
-private val KeyOperator = Color(0xFF474747)
-private val KeyLight = Color(0xFFE2E2E2)
-private val KeyText = Color(0xFFEDEDED)
 
 @Composable
 fun CalculatorScreen(
@@ -486,7 +483,7 @@ private fun CalculatorContent(
 
     Box(
         modifier = modifier
-            .background(UtilityBg)
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .testTag("calculator_screen"),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -508,20 +505,20 @@ private fun CalculatorContent(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        tint = KeyText
+                        tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
                 IconButton(onClick = { showHistory = !showHistory }) {
                     Icon(
                         imageVector = Icons.Filled.History,
                         contentDescription = "History",
-                        tint = if (showHistory) Color(0xFFA8C7FA) else KeyText
+                        tint = if (showHistory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = KeyText)
+                        Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = MaterialTheme.colorScheme.onSurface)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
@@ -542,13 +539,13 @@ private fun CalculatorContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .background(Color(0xFF1E1E1E))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     if (history.isEmpty()) {
                         Text(
                             text = "No history",
-                            color = Color(0xFF9E9E9E),
-                            fontSize = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.align(Alignment.Center)
                         )
                     } else {
@@ -571,19 +568,19 @@ private fun CalculatorContent(
                                         .padding(horizontal = 24.dp, vertical = 8.dp)
                                 ) {
                                     if (showHeader) {
-                                        Text(label, color = Color(0xFF9E9E9E), fontSize = 14.sp)
+                                        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                                         Spacer(modifier = Modifier.height(6.dp))
                                     }
                                     Text(
                                         text = prettyExpression(entry.expression),
-                                        color = Color(0xFFB0B0B0),
-                                        fontSize = 20.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.titleLarge,
                                         textAlign = TextAlign.End,
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                     Text(
                                         text = displayResult(entry.result),
-                                        color = KeyText,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         fontSize = 26.sp,
                                         textAlign = TextAlign.End,
                                         modifier = Modifier.fillMaxWidth()
@@ -605,12 +602,12 @@ private fun CalculatorContent(
                 horizontalAlignment = Alignment.End
             ) {
                 if (showHistory) {
-                    Text("Current expression", color = Color(0xFF9E9E9E), fontSize = 14.sp,
+                    Text("Current expression", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.align(Alignment.Start))
                 }
                 Text(
                     text = shownExpression,
-                    color = KeyText,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontSize = exprFontSize,
                     fontWeight = FontWeight.Light,
                     maxLines = 2,
@@ -623,7 +620,7 @@ private fun CalculatorContent(
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = errorText ?: (liveResult ?: ""),
-                    color = if (errorText != null) Color(0xFFF2B8B5) else Color(0xFFB8B8B8),
+                    color = if (errorText != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = if (errorText != null) 22.sp else 34.sp,
                     fontWeight = FontWeight.Light,
                     maxLines = 1,
@@ -649,7 +646,7 @@ private fun CalculatorContent(
                     Icon(
                         imageVector = if (showSci) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
                         contentDescription = "Toggle scientific keys",
-                        tint = Color(0xFFB0B0B0)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -665,19 +662,19 @@ private fun CalculatorContent(
                 if (showSci) {
                     KeyRow(
                         listOf(
-                            KeySpec(if (inverse) "x²" else "√", KeyOperator, KeyText, key = "√"),
-                            KeySpec("π", KeyOperator, KeyText),
-                            KeySpec("^", KeyOperator, KeyText),
-                            KeySpec("!", KeyOperator, KeyText)
+                            KeySpec(if (inverse) "x²" else "√", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface, key = "√"),
+                            KeySpec("π", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface),
+                            KeySpec("^", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface),
+                            KeySpec("!", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
                         ),
                         onPress = ::press
                     )
                     KeyRow(
                         listOf(
-                            KeySpec(if (degrees) "Deg" else "Rad", KeyOperator, KeyText, key = "DEGRAD"),
-                            KeySpec(if (inverse) "sin⁻¹" else "sin", KeyOperator, KeyText, key = "sin"),
-                            KeySpec(if (inverse) "cos⁻¹" else "cos", KeyOperator, KeyText, key = "cos"),
-                            KeySpec(if (inverse) "tan⁻¹" else "tan", KeyOperator, KeyText, key = "tan")
+                            KeySpec(if (degrees) "Deg" else "Rad", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface, key = "DEGRAD"),
+                            KeySpec(if (inverse) "sin⁻¹" else "sin", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface, key = "sin"),
+                            KeySpec(if (inverse) "cos⁻¹" else "cos", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface, key = "cos"),
+                            KeySpec(if (inverse) "tan⁻¹" else "tan", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface, key = "tan")
                         ),
                         onPress = { k ->
                             if (k == "DEGRAD") degrees = !degrees else press(k)
@@ -687,13 +684,13 @@ private fun CalculatorContent(
                         listOf(
                             KeySpec(
                                 "Inv",
-                                if (inverse) Color(0xFFA8C7FA) else KeyOperator,
-                                if (inverse) Color(0xFF062E6F) else KeyText,
+                                if (inverse) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                if (inverse) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                 key = "INV"
                             ),
-                            KeySpec("e", KeyOperator, KeyText),
-                            KeySpec(if (inverse) "eˣ" else "ln", KeyOperator, KeyText, key = "ln"),
-                            KeySpec(if (inverse) "10ˣ" else "log", KeyOperator, KeyText, key = "log")
+                            KeySpec("e", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface),
+                            KeySpec(if (inverse) "eˣ" else "ln", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface, key = "ln"),
+                            KeySpec(if (inverse) "10ˣ" else "log", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface, key = "log")
                         ),
                         onPress = { k ->
                             if (k == "INV") inverse = !inverse else press(k)
@@ -702,46 +699,46 @@ private fun CalculatorContent(
                 }
                 KeyRow(
                     listOf(
-                        KeySpec("AC", KeyLight, Color(0xFF1B1B1B)),
-                        KeySpec("( )", KeyOperator, KeyText, key = "()"),
-                        KeySpec("%", KeyOperator, KeyText),
-                        KeySpec("÷", KeyOperator, KeyText)
+                        KeySpec("AC", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer),
+                        KeySpec("( )", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface, key = "()"),
+                        KeySpec("%", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface),
+                        KeySpec("÷", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
                     ),
                     onPress = ::press
                 )
                 KeyRow(
                     listOf(
-                        KeySpec("7", KeyNumber, KeyText),
-                        KeySpec("8", KeyNumber, KeyText),
-                        KeySpec("9", KeyNumber, KeyText),
-                        KeySpec("×", KeyOperator, KeyText)
+                        KeySpec("7", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface),
+                        KeySpec("8", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface),
+                        KeySpec("9", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface),
+                        KeySpec("×", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
                     ),
                     onPress = ::press
                 )
                 KeyRow(
                     listOf(
-                        KeySpec("4", KeyNumber, KeyText),
-                        KeySpec("5", KeyNumber, KeyText),
-                        KeySpec("6", KeyNumber, KeyText),
-                        KeySpec("−", KeyOperator, KeyText)
+                        KeySpec("4", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface),
+                        KeySpec("5", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface),
+                        KeySpec("6", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface),
+                        KeySpec("−", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
                     ),
                     onPress = ::press
                 )
                 KeyRow(
                     listOf(
-                        KeySpec("1", KeyNumber, KeyText),
-                        KeySpec("2", KeyNumber, KeyText),
-                        KeySpec("3", KeyNumber, KeyText),
-                        KeySpec("+", KeyOperator, KeyText)
+                        KeySpec("1", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface),
+                        KeySpec("2", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface),
+                        KeySpec("3", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface),
+                        KeySpec("+", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
                     ),
                     onPress = ::press
                 )
                 KeyRow(
                     listOf(
-                        KeySpec("0", KeyNumber, KeyText),
-                        KeySpec(".", KeyNumber, KeyText),
-                        KeySpec("⌫", KeyNumber, KeyText, isBackspace = true),
-                        KeySpec("=", KeyLight, Color(0xFF1B1B1B))
+                        KeySpec("0", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface),
+                        KeySpec(".", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface),
+                        KeySpec("⌫", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface, isBackspace = true),
+                        KeySpec("=", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
                     ),
                     onPress = ::press
                 )

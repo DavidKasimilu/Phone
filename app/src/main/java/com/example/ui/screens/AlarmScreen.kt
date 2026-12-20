@@ -62,11 +62,10 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import androidx.compose.material3.MaterialTheme
 
 private enum class PickerMode { NEW, EDIT }
 
-private val AlarmCardOn = Color(0xFFD4D4D4)
-private val AlarmCardOff = Color(0xFF2A2A2A)
 private val DayInitials = listOf("S", "M", "T", "W", "T", "F", "S")
 private val DayShort = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 
@@ -139,7 +138,7 @@ private fun AlarmContent(
 
     Box(
         modifier = modifier
-            .background(UtilityBg)
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .testTag("alarm_screen"),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -159,11 +158,11 @@ private fun AlarmContent(
                         Icon(
                             imageVector = Icons.Filled.AlarmOff,
                             contentDescription = null,
-                            tint = Color(0xFFB0B0B0),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(40.dp)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text("No Alarms", color = Color(0xFFD0D0D0), fontSize = 24.sp)
+                        Text("No Alarms", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.headlineSmall)
                     }
                 } else {
                     LazyColumn(
@@ -200,8 +199,8 @@ private fun AlarmContent(
 
                 FloatingActionButton(
                     onClick = { picker = PickerMode.NEW },
-                    containerColor = Color(0xFF9A9A9A),
-                    contentColor = Color(0xFF111111),
+                    containerColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     shape = RoundedCornerShape(24.dp),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -276,7 +275,7 @@ private fun AlarmContent(
                 ) {
                     Text(
                         text = formatTime(draft.hour, draft.minute),
-                        color = Color(0xFFD0D0D0),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 56.sp,
                         fontWeight = FontWeight.Light,
                         modifier = Modifier.weight(1f)
@@ -285,9 +284,9 @@ private fun AlarmContent(
                         onClick = { picker = PickerMode.EDIT },
                         modifier = Modifier
                             .clip(RoundedCornerShape(24.dp))
-                            .background(Color(0xFF3A3A3A))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     ) {
-                        Text("Edit", color = Color(0xFFE6E6E6), fontSize = 16.sp)
+                        Text("Edit", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
 
@@ -305,7 +304,7 @@ private fun AlarmContent(
                                 .weight(1f)
                                 .height(52.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) Color(0xFFA8C7FA) else Color(0xFF0F0F0F))
+                                .background(if (selected) MaterialTheme.colorScheme.primary else Color(0xFF0F0F0F))
                                 .clickable {
                                     editing = draft.copy(
                                         days = if (selected) draft.days - day else draft.days + day
@@ -314,8 +313,8 @@ private fun AlarmContent(
                         ) {
                             Text(
                                 text = DayInitials[day - 1],
-                                color = if (selected) Color(0xFF062E6F) else Color(0xFFE6E6E6),
-                                fontSize = 16.sp,
+                                color = if (selected) Color(0xFF062E6F) else MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                             )
                         }
@@ -326,11 +325,11 @@ private fun AlarmContent(
 
                 val upcoming = AlarmScheduler.nextTrigger(draft.copy(enabled = true, skipBefore = 0L))
                 Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
-                    Text("Upcoming alarm", color = Color(0xFFD0D0D0), fontSize = 16.sp)
+                    Text("Upcoming alarm", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     Text(
                         text = if (upcoming != null) relativeDay(upcoming) else "—",
-                        color = Color(0xFFD0D0D0),
-                        fontSize = 16.sp
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium
                     )
                 }
 
@@ -341,11 +340,11 @@ private fun AlarmContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF2A2A2A))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Label, contentDescription = null, tint = Color(0xFFD0D0D0))
+                    Icon(Icons.Filled.Label, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextField(
                         value = draft.label,
                         onValueChange = { editing = draft.copy(label = it.take(40)) },
@@ -368,15 +367,15 @@ private fun AlarmContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF2A2A2A))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Vibration, contentDescription = null, tint = Color(0xFFD0D0D0))
+                    Icon(Icons.Filled.Vibration, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         text = "Vibrate",
-                        color = Color(0xFFE6E6E6),
-                        fontSize = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier
                             .weight(1f)
                             .padding(start = 16.dp)
@@ -385,11 +384,11 @@ private fun AlarmContent(
                         checked = draft.vibrate,
                         onCheckedChange = { editing = draft.copy(vibrate = it) },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color(0xFF111111),
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             checkedTrackColor = Color.White,
                             checkedBorderColor = Color.Transparent,
-                            uncheckedThumbColor = Color(0xFFB0B0B0),
-                            uncheckedTrackColor = Color(0xFF3A3A3A),
+                            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             uncheckedBorderColor = Color.Transparent
                         )
                     )
@@ -410,9 +409,9 @@ private fun AlarmContent(
                         },
                         modifier = Modifier
                             .clip(RoundedCornerShape(24.dp))
-                            .background(Color(0xFF2A2A2A))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
                     ) {
-                        Text("Delete", color = Color(0xFFF2B8B5), fontSize = 16.sp)
+                        Text("Delete", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                     }
                     TextButton(
                         onClick = {
@@ -426,7 +425,7 @@ private fun AlarmContent(
                             .clip(RoundedCornerShape(24.dp))
                             .background(Color.White)
                     ) {
-                        Text("Save", color = Color(0xFF111111), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        Text("Save", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -441,8 +440,8 @@ private fun AlarmCard(
     onToggle: (Boolean) -> Unit,
     onDismissUpcoming: () -> Unit
 ) {
-    val bg = if (alarm.enabled) AlarmCardOn else AlarmCardOff
-    val fg = if (alarm.enabled) Color(0xFF111111) else Color(0xFFB0B0B0)
+    val bg = if (alarm.enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
+    val fg = if (alarm.enabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
 
     val upcoming = AlarmScheduler.nextTrigger(alarm)
     val showDismiss = alarm.enabled && upcoming != null &&
@@ -461,14 +460,14 @@ private fun AlarmCard(
             Text(
                 text = scheduleSummary(alarm),
                 color = fg,
-                fontSize = 16.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f)
             )
             if (showDismiss) {
                 Text(
                     text = "Dismiss",
                     color = fg,
-                    fontSize = 16.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
@@ -491,10 +490,10 @@ private fun AlarmCard(
                 onCheckedChange = onToggle,
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
-                    checkedTrackColor = Color(0xFF1B1B1B),
+                    checkedTrackColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     checkedBorderColor = Color.Transparent,
-                    uncheckedThumbColor = Color(0xFF9A9A9A),
-                    uncheckedTrackColor = Color(0xFF3A3A3A),
+                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     uncheckedBorderColor = Color.Transparent
                 )
             )

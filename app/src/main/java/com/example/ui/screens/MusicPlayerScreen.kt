@@ -225,7 +225,7 @@ fun MusicPlayerScreen(
         // Header Bar
         Surface(
             tonalElevation = 0.dp,
-            color = Color(0xFF1F1F1F),
+            color = MaterialTheme.colorScheme.background,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -259,7 +259,7 @@ fun MusicPlayerScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .background(
                                 Brush.verticalGradient(
-                                    colors = listOf(Color(0xFF6FA8FF), Color(0xFF3E6FD9))
+                                    colors = listOf(MaterialTheme.colorScheme.primary, Color(0xFF3E6FD9))
                                 )
                             )
                     ) {
@@ -275,7 +275,7 @@ fun MusicPlayerScreen(
                         Text(
                             text = "Music",
                             fontSize = 26.sp,
-                            color = Color(0xFFE2E2E2),
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -345,8 +345,8 @@ fun MusicPlayerScreen(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(color = Color(0xFFE2E2E2), fontSize = 16.sp),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFF6FA8FF)),
+                textStyle = androidx.compose.ui.text.TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("music_search_input"),
@@ -355,7 +355,7 @@ fun MusicPlayerScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(28.dp))
-                            .background(Color(0xFF2A2A2A))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -363,12 +363,12 @@ fun MusicPlayerScreen(
                         Icon(
                             imageVector = Icons.Filled.Search,
                             contentDescription = null,
-                            tint = Color(0xFFC6C6C6),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(22.dp)
                         )
                         Box(modifier = Modifier.weight(1f)) {
                             if (searchQuery.isEmpty()) {
-                                Text("Search", color = Color(0xFFC6C6C6), fontSize = 16.sp)
+                                Text("Search", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                             }
                             inner()
                         }
@@ -376,7 +376,7 @@ fun MusicPlayerScreen(
                             Icon(
                                 imageVector = Icons.Filled.Clear,
                                 contentDescription = "Clear search",
-                                tint = Color(0xFFC6C6C6),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
                                     .size(20.dp)
                                     .clickable { searchQuery = "" }
@@ -403,12 +403,12 @@ fun MusicPlayerScreen(
                     }
                     Text(
                         text = label,
-                        fontSize = 16.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                        color = if (selected) Color(0xFFE2E2E2) else Color(0xFFC6C6C6),
+                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .clip(RoundedCornerShape(22.dp))
-                            .background(if (selected) Color(0xFF474747) else Color.Transparent)
+                            .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
                             .clickable {
                                 section = tab
                                 openedGroup = null
@@ -441,7 +441,7 @@ fun MusicPlayerScreen(
                 ) {
                     CircularProgressIndicator()
                     Text(
-                        text = "Scanning device for MP3 files...",
+                        text = "Scanning…",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -468,27 +468,27 @@ fun MusicPlayerScreen(
                                 modifier = Modifier
                                     .size(56.dp)
                                     .clip(RoundedCornerShape(if (section == MusicSection.ARTISTS) 28.dp else 14.dp))
-                                    .background(Color(0xFF2A2A2A))
+                                    .background(MaterialTheme.colorScheme.surfaceContainer)
                             ) {
                                 Icon(
                                     imageVector = if (section == MusicSection.FOLDERS) Icons.Filled.FolderOpen else Icons.Filled.MusicNote,
                                     contentDescription = null,
-                                    tint = Color(0xFFC6C6C6),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(26.dp)
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = row.first,
-                                    fontSize = 17.sp,
-                                    color = Color(0xFFE2E2E2),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = if (row.second == 1) "1 song" else "${row.second} songs",
-                                    fontSize = 14.sp,
-                                    color = Color(0xFFC6C6C6)
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -517,21 +517,21 @@ fun MusicPlayerScreen(
                             modifier = Modifier
                                 .size(64.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF6FA8FF).copy(alpha = 0.15f))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
                         ) {
                             Icon(
                                 imageVector = if (selectedTab == MusicFilterTab.FAVORITES) Icons.Filled.FavoriteBorder else Icons.Filled.MusicNote,
                                 contentDescription = null,
-                                tint = Color(0xFF6FA8FF),
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(32.dp)
                             )
                         }
 
                         Text(
                             text = when {
-                                selectedTab == MusicFilterTab.FAVORITES -> "No Favourite Songs Yet"
-                                searchQuery.isNotBlank() -> "No matching MP3s found"
-                                else -> "No MP3 Files Found on Device"
+                                selectedTab == MusicFilterTab.FAVORITES -> "No favourites"
+                                searchQuery.isNotBlank() -> "No matches"
+                                else -> "No music"
                             },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
@@ -541,9 +541,9 @@ fun MusicPlayerScreen(
                         Text(
                             text = when {
                                 selectedTab == MusicFilterTab.FAVORITES ->
-                                    "Tap the heart icon on any MP3 song to add it to your Favourites."
+                                    "Tap the heart on a song to add it."
                                 else ->
-                                    "Tap Scan Device to search all device folders for .mp3 files, or tap Import MP3 to pick audio files directly."
+                                    "Scan your device or import files."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -600,7 +600,7 @@ fun MusicPlayerScreen(
                                     }
                                 }
                             ) {
-                                Text("Grant Full Folder Scan Access", fontSize = 12.sp)
+                                Text("Allow folder access", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -685,7 +685,7 @@ private fun MusicTrackRowCard(
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = if (isCurrentTrack) Color(0xFF2A2A2A) else Color.Transparent,
+        color = if (isCurrentTrack) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
@@ -706,7 +706,7 @@ private fun MusicTrackRowCard(
                     .clip(RoundedCornerShape(14.dp))
                     .background(
                         if (isCurrentTrack) {
-                            Brush.verticalGradient(listOf(Color(0xFF6FA8FF), Color(0xFF3E6FD9)))
+                            Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primary, Color(0xFF3E6FD9)))
                         } else {
                             Brush.verticalGradient(
                                 listOf(
@@ -735,9 +735,9 @@ private fun MusicTrackRowCard(
             ) {
                 Text(
                     text = track.title,
-                    fontSize = 17.sp,
+                    style = MaterialTheme.typography.bodyLarge,
                     fontWeight = if (isCurrentTrack) FontWeight.Medium else FontWeight.Normal,
-                    color = if (isCurrentTrack) Color(0xFF6FA8FF) else MaterialTheme.colorScheme.onSurface,
+                    color = if (isCurrentTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -748,7 +748,7 @@ private fun MusicTrackRowCard(
                 ) {
                     Text(
                         text = track.artist,
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -757,7 +757,7 @@ private fun MusicTrackRowCard(
                     if (track.durationMs > 0L) {
                         Text(
                             text = "\u2022 ${formatMusicDuration(track.durationMs)}",
-                            fontSize = 14.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -773,7 +773,7 @@ private fun MusicTrackRowCard(
                 Icon(
                     imageVector = if (track.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                     contentDescription = if (track.isFavorite) "Remove from Favourites" else "Add to Favourites",
-                    tint = if (track.isFavorite) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = if (track.isFavorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -807,7 +807,7 @@ private fun NowPlayingControlDeck(
         tonalElevation = 8.dp,
         shadowElevation = 12.dp,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        color = Color(0xFF2A2A2A),
+        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("music_now_playing_deck")
@@ -827,27 +827,27 @@ private fun NowPlayingControlDeck(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF1F1F1F))
+                        .background(MaterialTheme.colorScheme.background)
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Filled.GraphicEq else Icons.Filled.MusicNote,
                         contentDescription = null,
-                        tint = Color(0xFF6FA8FF),
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(24.dp)
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = currentTrack?.title ?: "Select a song to play",
-                        fontSize = 16.sp,
-                        color = Color(0xFFE2E2E2),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = currentTrack?.artist ?: "Tap a track in the list",
-                        fontSize = 13.sp,
-                        color = Color(0xFFC6C6C6),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -860,7 +860,7 @@ private fun NowPlayingControlDeck(
                     Icon(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
-                        tint = Color(0xFFE2E2E2),
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(30.dp)
                     )
                 }
@@ -871,7 +871,7 @@ private fun NowPlayingControlDeck(
                     Icon(
                         imageVector = Icons.Filled.SkipNext,
                         contentDescription = "Next Track",
-                        tint = Color(0xFFE2E2E2),
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -889,7 +889,7 @@ private fun NowPlayingControlDeck(
                 modifier = Modifier
                     .size(width = 44.dp, height = 5.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(Color(0xFF474747))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .clickable { expanded = false }
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -898,12 +898,12 @@ private fun NowPlayingControlDeck(
                 modifier = Modifier
                     .size(180.dp)
                     .clip(RoundedCornerShape(28.dp))
-                    .background(Color(0xFF1F1F1F))
+                    .background(MaterialTheme.colorScheme.background)
             ) {
                 Icon(
                     imageVector = if (isPlaying) Icons.Filled.GraphicEq else Icons.Filled.MusicNote,
                     contentDescription = null,
-                    tint = Color(0xFF6FA8FF),
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(72.dp)
                 )
             }
@@ -926,7 +926,7 @@ private fun NowPlayingControlDeck(
                             .clip(RoundedCornerShape(14.dp))
                             .background(
                                 Brush.verticalGradient(
-                                    colors = listOf(Color(0xFF6FA8FF), Color(0xFF3E6FD9))
+                                    colors = listOf(MaterialTheme.colorScheme.primary, Color(0xFF3E6FD9))
                                 )
                             )
                     ) {
@@ -948,7 +948,7 @@ private fun NowPlayingControlDeck(
                         )
                         Text(
                             text = currentTrack?.let { "${it.artist} • ${it.folderName}" }
-                                ?: "Plays continuously even when screen turns off",
+                                ?: "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -968,7 +968,7 @@ private fun NowPlayingControlDeck(
                     Icon(
                         imageVector = if (isFav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                         contentDescription = if (isFav) "Unfavourite" else "Favourite",
-                        tint = if (isFav) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (isFav) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(26.dp)
                     )
                 }
@@ -988,8 +988,8 @@ private fun NowPlayingControlDeck(
                     },
                     enabled = currentTrack != null,
                     colors = SliderDefaults.colors(
-                        thumbColor = Color(0xFF6FA8FF),
-                        activeTrackColor = Color(0xFF6FA8FF)
+                        thumbColor = MaterialTheme.colorScheme.primary,
+                        activeTrackColor = MaterialTheme.colorScheme.primary
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1035,7 +1035,7 @@ private fun NowPlayingControlDeck(
                     Icon(
                         imageVector = Icons.Filled.Shuffle,
                         contentDescription = "Toggle Shuffle",
-                        tint = if (isShuffle) Color(0xFF6FA8FF) else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (isShuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -1057,7 +1057,7 @@ private fun NowPlayingControlDeck(
                     onClick = onPlayPause,
                     enabled = currentTrack != null,
                     colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = Color(0xFF6FA8FF),
+                        containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = Color.White
                     ),
                     modifier = Modifier
@@ -1094,7 +1094,7 @@ private fun NowPlayingControlDeck(
                     Icon(
                         imageVector = if (isRepeatOne) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                         contentDescription = "Toggle Repeat",
-                        tint = if (isRepeatOne) Color(0xFF6FA8FF) else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (isRepeatOne) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

@@ -75,6 +75,8 @@ import coil.decode.VideoFrameDecoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.filled.PhotoCamera
 
 /**
  * The app's own "choose a file" screen. Every WebView in the app (browser, WhatsApp, Instagram,
@@ -85,7 +87,9 @@ object InAppPicker {
     class Request(
         val accept: List<String>,
         val multiple: Boolean,
-        val callback: ValueCallback<Array<Uri>>
+        val callback: ValueCallback<Array<Uri>>,
+        /** The page asked for the camera directly (<input capture>): open the in-app camera, skip the file list. */
+        val capture: Boolean = false
     )
 
     var request by mutableStateOf<Request?>(null)
@@ -103,7 +107,8 @@ object InAppPicker {
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
         val multiple = params?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
-        request = Request(accept, multiple, callback)
+        val capture = params?.isCaptureEnabled == true && wantsMedia(accept)
+        request = Request(accept, multiple, callback, capture)
         return true
     }
 
@@ -145,9 +150,6 @@ private fun wantsMedia(accept: List<String>): Boolean =
             it in listOf(".jpg", ".jpeg", ".png", ".gif", ".webp", ".mp4", ".mov", ".heic")
     }
 
-private val PkBg = Color(0xFF131313)
-private val PkBar = Color(0xFF1B1B1B)
-private val PkAccent = Color(0xFF8AB4F8)
 
 private data class PickMedia(val uri: Uri, val isVideo: Boolean, val mime: String?, val name: String)
 
@@ -161,6 +163,27 @@ fun InAppPickerOverlay(modifier: Modifier = Modifier) {
 
     var tab by remember(req) { mutableIntStateOf(if (wantsMedia(req.accept)) 0 else 1) }
     var picked by remember(req) { mutableStateOf<List<Uri>>(emptyList()) }
+    // The page wants a live photo: the app's own camera opens, nothing outside the app does
+    var showCamera by remember(req) { mutableStateOf(req.capture) }
+
+    if (showCamera) {
+        // This overlay sits above the app's root, so it handles the system bars itself
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            com.example.ui.screens.CameraAppScreen(
+                onClose = { if (req.capture) InAppPicker.finish(null) else showCamera = false },
+                // First photo (or finished video) goes straight back to the page
+                onPhotoCaptured = { media -> InAppPicker.finish(listOf(media.uri)) },
+                modifier = Modifier.fillMaxSize().testTag("in_app_picker_camera")
+            )
+        }
+        return
+    }
 
     fun toggle(uri: Uri) {
         if (!req.multiple) {
@@ -175,7 +198,7 @@ fun InAppPickerOverlay(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(PkBg)
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .statusBarsPadding()
             .navigationBarsPadding()
             // Block touches from reaching the page underneath
@@ -183,18 +206,23 @@ fun InAppPickerOverlay(modifier: Modifier = Modifier) {
             .testTag("in_app_picker")
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().background(PkBar).padding(horizontal = 4.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { InAppPicker.finish(null) }) {
-                Icon(Icons.Filled.Close, "Cancel", tint = Color.White)
+                Icon(Icons.Filled.Close, "Cancel", tint = MaterialTheme.colorScheme.onSurface)
             }
             Text(
-                text = if (picked.isEmpty()) (if (req.multiple) "Select files" else "Select a file") else "${picked.size} selected",
-                color = Color.White,
-                fontSize = 18.sp,
+                text = if (picked.isEmpty()) "" else "${picked.size} selected",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
+            if (wantsMedia(req.accept)) {
+                IconButton(onClick = { showCamera = true }, modifier = Modifier.testTag("picker_camera_button")) {
+                    Icon(Icons.Filled.PhotoCamera, "Take a photo", tint = MaterialTheme.colorScheme.onSurface)
+                }
+            }
             if (req.multiple && picked.isNotEmpty()) {
                 Button(onClick = { InAppPicker.finish(picked) }) { Text("Done") }
                 Spacer(Modifier.width(8.dp))
@@ -202,8 +230,8 @@ fun InAppPickerOverlay(modifier: Modifier = Modifier) {
         }
 
         if (wantsMedia(req.accept)) {
-            Row(modifier = Modifier.fillMaxWidth().background(PkBar)) {
-                listOf("Photos & videos", "Files").forEachIndexed { i, label ->
+            Row(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+                listOf("Media", "Files").forEachIndexed { i, label ->
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -211,7 +239,7 @@ fun InAppPickerOverlay(modifier: Modifier = Modifier) {
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(label, color = if (tab == i) PkAccent else Color(0xFF9A9A9F), fontSize = 14.sp)
+                        Text(label, color = if (tab == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
@@ -290,15 +318,15 @@ private fun PickerMediaTab(accept: List<String>, picked: List<Uri>, onTap: (Uri)
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text("Allow access to your photos and videos to pick them here.", color = Color(0xFFD0D0D0), fontSize = 14.sp)
+            Text("Allow access to your photos and videos.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.size(16.dp))
             Button(onClick = { launcher.launch(perms) }) { Text("Allow") }
         }
         items == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Loading…", color = Color(0xFF9A9A9F))
+            androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
         }
         items!!.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("No photos or videos found", color = Color(0xFF9A9A9F))
+            Text("No media", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         else -> LazyVerticalGrid(
             columns = GridCells.Fixed(3),
@@ -311,7 +339,7 @@ private fun PickerMediaTab(accept: List<String>, picked: List<Uri>, onTap: (Uri)
                 Box(
                     modifier = Modifier
                         .aspectRatio(1f)
-                        .background(Color(0xFF232325))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
                         .clickable { onTap(m.uri) }
                 ) {
                     AsyncImage(
@@ -323,22 +351,22 @@ private fun PickerMediaTab(accept: List<String>, picked: List<Uri>, onTap: (Uri)
                     )
                     if (m.isVideo) {
                         Icon(
-                            Icons.Filled.PlayArrow, null, tint = Color.White,
+                            Icons.Filled.PlayArrow, null, tint = Color.White, // sits on a photo: constant by design
                             modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).size(20.dp)
                         )
                     }
                     if (index >= 0) {
-                        Box(Modifier.fillMaxSize().background(Color(0x663A78D6)))
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)))
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(6.dp)
                                 .size(22.dp)
                                 .clip(CircleShape)
-                                .background(PkAccent),
+                                .background(MaterialTheme.colorScheme.primary),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("${index + 1}", color = Color.Black, fontSize = 12.sp)
+                            Text("${index + 1}", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -383,27 +411,27 @@ private fun PickerFilesTab(accept: List<String>, picked: List<Uri>, onTap: (Uri)
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().background(Color(0xFF181818)).padding(horizontal = 4.dp),
+            modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
                 enabled = current.absolutePath != root.absolutePath,
                 onClick = { current.parentFile?.let { current = it } }
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Up", tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Up", tint = MaterialTheme.colorScheme.onSurface)
             }
             Text(
                 text = current.absolutePath.removePrefix(root.absolutePath).ifEmpty { "/" },
-                color = Color(0xFFD0D0D0), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
         }
         if (!allowed) {
             Column(
-                modifier = Modifier.fillMaxWidth().background(Color(0xFF2A2417)).padding(12.dp),
+                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text("Allow access to all files to browse your storage.", color = Color(0xFFEDEDED), fontSize = 13.sp)
+                Text("Allow access to browse your files.", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = {
                     try {
                         context.startActivity(
@@ -418,7 +446,7 @@ private fun PickerFilesTab(accept: List<String>, picked: List<Uri>, onTap: (Uri)
         }
         if (entries.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Nothing to pick here", color = Color(0xFF9A9A9F))
+                Text("Empty", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -428,7 +456,7 @@ private fun PickerFilesTab(accept: List<String>, picked: List<Uri>, onTap: (Uri)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(if (selected) Color(0xFF263447) else Color.Transparent)
+                            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                             .clickable {
                                 if (file.isDirectory) current = file else if (uri != null) onTap(uri)
                             }
@@ -443,10 +471,10 @@ private fun PickerFilesTab(accept: List<String>, picked: List<Uri>, onTap: (Uri)
                         )
                         Spacer(Modifier.width(14.dp))
                         Text(
-                            file.name, color = Color(0xFFEDEDED), fontSize = 15.sp,
+                            file.name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                         )
-                        if (selected) Icon(Icons.Filled.Check, null, tint = PkAccent)
+                        if (selected) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary)
                     }
                 }
             }

@@ -225,7 +225,7 @@ fun GalleryScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize().background(Color(0xFF131313)).testTag("gallery_screen")) {
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest).testTag("gallery_screen")) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Google Photos style top row: status pill, create (+), refresh, profile
             Row(
@@ -237,15 +237,15 @@ fun GalleryScreen(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(22.dp))
-                        .background(Color(0xFF2A2A2A))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
                         .padding(horizontal = 16.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
                         text = "${photosCount + videosCount} items",
-                        fontSize = 15.sp,
-                        color = Color(0xFFE2E2E2)
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
@@ -264,7 +264,7 @@ fun GalleryScreen(
                     Icon(
                         imageVector = Icons.Filled.Refresh,
                         contentDescription = "Refresh",
-                        tint = Color(0xFFE2E2E2)
+                        tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
@@ -273,7 +273,7 @@ fun GalleryScreen(
                         .padding(start = 6.dp)
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF2A2A2A))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
                         .then(
                             if (onClose != null) Modifier.clickable(onClick = onClose) else Modifier
                         )
@@ -283,7 +283,7 @@ fun GalleryScreen(
                     Icon(
                         imageVector = if (onClose != null) Icons.Filled.Close else Icons.Filled.Person,
                         contentDescription = if (onClose != null) "Close Media" else "Profile",
-                        tint = Color(0xFFE2E2E2),
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -303,11 +303,11 @@ fun GalleryScreen(
                     val selected = currentTab == tab
                     Text(
                         text = label,
-                        fontSize = 15.sp,
-                        color = if (selected) Color(0xFFE2E2E2) else Color(0xFFC6C6C6),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
-                            .background(if (selected) Color(0xFF474747) else Color.Transparent)
+                            .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
                             .clickable { currentTab = tab }
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                             .testTag(tag)
@@ -347,8 +347,8 @@ fun GalleryScreen(
 
                             Text(
                                 text = if (currentTab == GalleryTab.VIDEOS) {
-                                    if (!hasVideoPermission) "Storage & Video Permission Required" else "No videos in gallery"
-                                } else "No photos in gallery",
+                                    if (!hasVideoPermission) "Allow video access" else "No videos"
+                                } else "No photos",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -357,11 +357,11 @@ fun GalleryScreen(
                             Text(
                                 text = if (currentTab == GalleryTab.VIDEOS) {
                                     if (!hasVideoPermission)
-                                        "Grant video permission so Xeno can scan your device folders and play all your videos."
+                                        "Needed to show your videos."
                                     else
-                                        "Import videos with thumbnails from your device using the button below"
+                                        "Import some to get started."
                                 } else
-                                    "Take photos using the camera or import photos from your device",
+                                    "Take or import some to get started.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -481,7 +481,7 @@ fun GalleryScreen(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Text(
-                                            text = "Grant permission to see all device video folders",
+                                            text = "Allow",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
@@ -701,7 +701,7 @@ private fun GalleryPhotoGridItem(
                         )
                         Text(
                             text = item.formattedDuration,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
@@ -825,7 +825,7 @@ fun MediaFolderCard(
                     )
                     Text(
                         text = if (isVideo) "Video Album" else "Album",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -954,7 +954,7 @@ private fun FolderGridThumb(
         modifier = Modifier
             .aspectRatio(1f)
             .clip(RoundedCornerShape(corner))
-            .background(Color(0xFF1A1A1A))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .testTag("gallery_thumb_${item.id}")
     ) {
@@ -979,7 +979,7 @@ private fun FolderGridThumb(
                 )
                 Text(
                     text = item.formattedDuration,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
                 )
@@ -1039,8 +1039,8 @@ private fun MonthGroupedGrid(
             item(key = "month_$label", span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     text = label,
-                    fontSize = 17.sp,
-                    color = Color(0xFFE2E2E2),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1089,11 +1089,11 @@ private fun CollectionsPage(
             ) {
                 Text(
                     text = "On this device",
-                    fontSize = 19.sp,
-                    color = Color(0xFFE2E2E2),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
-                Text(text = "${folders.size}", fontSize = 14.sp, color = Color(0xFFC6C6C6))
+                Text(text = "${folders.size}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
@@ -1107,7 +1107,7 @@ private fun CollectionsPage(
                         modifier = Modifier
                             .size(width = 120.dp, height = 150.dp)
                             .clip(RoundedCornerShape(24.dp))
-                            .background(Color(0xFF1B1B1B))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
                             .clickable { onOpenFolder(name) }
                     ) {
                         if (cover != null) {
@@ -1142,7 +1142,7 @@ private fun CollectionsPage(
                         Text(
                             text = name,
                             color = Color.White,
-                            fontSize = 15.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
@@ -1156,8 +1156,8 @@ private fun CollectionsPage(
         item {
             Text(
                 text = "Other Collections",
-                fontSize = 19.sp,
-                color = Color(0xFFE2E2E2),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1198,14 +1198,14 @@ private fun CollectionTile(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xFF1B1B1B))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = Color(0xFFE2E2E2))
-        Text(text = label, fontSize = 16.sp, color = Color(0xFFE2E2E2))
+        Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -1224,7 +1224,7 @@ private fun GalleryBottomPill(
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(40.dp))
-                .background(Color(0xFF1B1B1B))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .padding(6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1238,16 +1238,16 @@ private fun GalleryBottomPill(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(30.dp))
-                        .background(if (selected) Color(0xFF474747) else Color.Transparent)
+                        .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
                         .clickable { onPage(target) }
                         .padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (selected) {
-                        Icon(imageVector = icon, contentDescription = null, tint = Color(0xFFE2E2E2), modifier = Modifier.size(22.dp))
+                        Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
                     }
-                    Text(text = label, fontSize = 16.sp, color = Color(0xFFE2E2E2))
+                    Text(text = label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }

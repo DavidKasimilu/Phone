@@ -64,6 +64,7 @@ import com.example.data.StructuredDocBlock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.material3.MaterialTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -173,7 +174,7 @@ fun DocsManagerScreen(
         source.distinctBy { it.id }.sortedByDescending { it.lastModified }
     }
 
-    Box(modifier = modifier.fillMaxSize().background(Color(0xFF131313))) {
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Google Docs style search pill: menu, search, refresh
             Row(
@@ -182,7 +183,7 @@ fun DocsManagerScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp)
                     .statusBarsPadding()
                     .clip(RoundedCornerShape(32.dp))
-                    .background(Color(0xFF2A2A2A))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -190,14 +191,14 @@ fun DocsManagerScreen(
                     onClick = { showDrawer = true },
                     modifier = Modifier.testTag("docs_menu_button")
                 ) {
-                    Icon(Icons.Filled.Menu, contentDescription = "Menu", tint = Color(0xFFE2E2E2))
+                    Icon(Icons.Filled.Menu, contentDescription = "Menu", tint = MaterialTheme.colorScheme.onSurface)
                 }
                 androidx.compose.foundation.text.BasicTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(color = Color(0xFFE2E2E2), fontSize = 17.sp),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFFA8C7FA)),
+                    textStyle = androidx.compose.ui.text.TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = 6.dp)
@@ -207,8 +208,8 @@ fun DocsManagerScreen(
                             if (searchQuery.isEmpty()) {
                                 Text(
                                     text = selectedFolder?.let { "Search in ${it.folderName}" } ?: "Search Docs",
-                                    color = Color(0xFFC6C6C6),
-                                    fontSize = 17.sp
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodyLarge
                                 )
                             }
                             inner()
@@ -217,7 +218,7 @@ fun DocsManagerScreen(
                 )
                 if (searchQuery.isNotEmpty()) {
                     IconButton(onClick = { searchQuery = "" }) {
-                        Icon(Icons.Filled.Clear, contentDescription = "Clear search", tint = Color(0xFFE2E2E2))
+                        Icon(Icons.Filled.Clear, contentDescription = "Clear search", tint = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -258,8 +259,8 @@ fun DocsManagerScreen(
 
             Text(
                 text = selectedFolder?.folderName ?: "Recent",
-                color = Color(0xFFC6C6C6),
-                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
@@ -274,16 +275,16 @@ fun DocsManagerScreen(
                         CircularProgressIndicator()
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "Scanning device folders for PDF, Word & TXT files...",
+                            text = "Scanning…",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFC6C6C6)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             } else if (visibleDocs.isEmpty()) {
                 EmptyDocsPlaceholder(
                     title = "No matching documents",
-                    subtitle = "Change the format filter, clear your search, or tap Refresh to rescan your device folders."
+                    subtitle = "Try another filter or search."
                 )
             } else {
                 LazyColumn(
@@ -316,7 +317,7 @@ fun DocsManagerScreen(
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(300.dp)
-                    .background(Color(0xFF1F1F1F))
+                    .background(MaterialTheme.colorScheme.background)
                     .statusBarsPadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 20.dp)
@@ -324,8 +325,8 @@ fun DocsManagerScreen(
             ) {
                 Text(
                     text = "Docs",
-                    fontSize = 24.sp,
-                    color = Color(0xFFE2E2E2),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(start = 16.dp, bottom = 20.dp)
                 )
                 DocsDrawerItem(
@@ -340,8 +341,8 @@ fun DocsManagerScreen(
                 }
                 Text(
                     text = "Folders",
-                    fontSize = 14.sp,
-                    color = Color(0xFFC6C6C6),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp)
                 )
                 folders.forEach { folder ->
@@ -382,23 +383,23 @@ private fun DocsDrawerItem(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
-            .background(if (selected) Color(0xFF474747) else Color.Transparent)
+            .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = Color(0xFFE2E2E2), modifier = Modifier.size(24.dp))
+        Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
         Text(
             text = label,
-            fontSize = 16.sp,
-            color = Color(0xFFE2E2E2),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         if (trailing != null) {
-            Text(text = trailing, fontSize = 14.sp, color = Color(0xFFC6C6C6))
+            Text(text = trailing, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -422,7 +423,7 @@ private fun DocGridCard(
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xFF2A2A2A))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onOpen)
             .padding(10.dp)
             .testTag("docs_file_card_${item.name}")
@@ -446,8 +447,8 @@ private fun DocGridCard(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = item.name,
-                fontSize = 15.sp,
-                color = Color(0xFFE2E2E2),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -456,7 +457,7 @@ private fun DocGridCard(
                 Icon(
                     imageVector = Icons.Filled.MoreVert,
                     contentDescription = "More",
-                    tint = Color(0xFFC6C6C6),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
@@ -467,7 +468,7 @@ private fun DocGridCard(
                     expanded = menuOpen,
                     onDismissRequest = { menuOpen = false },
                     shape = RoundedCornerShape(20.dp),
-                    containerColor = Color(0xFF2A2A2A)
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer
                 ) {
                     DropdownMenuItem(
                         text = { Text("Open") },
@@ -504,7 +505,7 @@ private fun DocGridCard(
                 )
                 Text(
                     text = "${item.formattedSize} \u2022 $dateFormatted",
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF5F6368)
                 )
             }
@@ -531,7 +532,7 @@ private fun ReadOnlyBadge() {
             Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = "READ ONLY",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSecondaryContainer
             )
@@ -575,15 +576,15 @@ private fun StoragePermissionCard(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Device File Access Permission",
+                    text = "File access",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = if (hasBasicRead) {
-                        "Allow full file access to discover PDF, Word, and TXT folders across all device directories."
+                        "Needed to find your documents."
                     } else {
-                        "Grant storage permission so Docs can list all folders on your device containing PDF, DOC, DOCX, and TXT files."
+                        "Needed to find your documents."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -711,7 +712,7 @@ private fun FormatCountPill(label: String, color: Color) {
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = color,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

@@ -62,6 +62,7 @@ import com.example.data.models.IncomingCallPopup
 import com.example.data.models.IncomingSmsPopup
 import com.example.telecom.OngoingCallHelper
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.heightIn
 
 @Composable
 fun InAppNotificationOverlay(
@@ -146,7 +147,8 @@ private fun SwipeAwayContainer(
                 val fade = (kotlin.math.abs(offsetX) / widthPx) * 0.8f + ((-offsetY) / (upThresholdPx * 3f)).coerceAtLeast(0f)
                 alpha = (1f - fade).coerceIn(0.2f, 1f)
             }
-            .pointerInput(Unit) {
+            // keyed on the callback so a dismiss never runs a stale lambda
+            .pointerInput(onDismiss) {
                 detectDragGestures(
                     onDragEnd = {
                         val dismiss = kotlin.math.abs(offsetX) > widthPx * 0.3f || offsetY < -upThresholdPx
@@ -301,15 +303,16 @@ fun InAppCallNotificationCard(
             ) {
                 // Decline Button
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    onClick = { onHangUp() },
+                    shape = RoundedCornerShape(26.dp),
                     color = Color(0xFFEF5350),
                     modifier = Modifier
                         .weight(1f)
-                        .clickable { onHangUp() }
+                        .heightIn(min = 52.dp)
                         .testTag("call_notification_decline")
                 ) {
                     Row(
-                        modifier = Modifier.padding(vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -333,15 +336,16 @@ fun InAppCallNotificationCard(
 
                 // Answer Button
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    onClick = { onAnswer() },
+                    shape = RoundedCornerShape(26.dp),
                     color = Color(0xFF66BB6A),
                     modifier = Modifier
                         .weight(1f)
-                        .clickable { onAnswer() }
+                        .heightIn(min = 52.dp)
                         .testTag("call_notification_answer")
                 ) {
                     Row(
-                        modifier = Modifier.padding(vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -497,15 +501,16 @@ fun InAppSmsNotificationCard(
                         horizontalArrangement = Arrangement.Start
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
+                            onClick = { onOpenLink() },
+                            shape = RoundedCornerShape(24.dp),
                             color = Color(0xFF1E1E1E),
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF555555)),
                             modifier = Modifier
-                                .clickable { onOpenLink() }
+                                .heightIn(min = 48.dp)
                                 .testTag("sms_notification_open_link")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -544,22 +549,24 @@ fun InAppSmsNotificationCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Mark as read",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = Color(0xFFCCCCCC),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Normal
-                        ),
+                    // A full-size button (it used to be 25dp of plain text, which is why it kept missing taps)
+                    androidx.compose.material3.TextButton(
+                        onClick = { onMarkRead() },
                         modifier = Modifier
-                            .clickable { onMarkRead() }
-                            .padding(vertical = 4.dp)
-                    )
+                            .heightIn(min = 48.dp)
+                            .testTag("sms_notification_mark_read")
+                    ) {
+                        Text(
+                            text = "Mark as read",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color(0xFFCCCCCC)
+                        )
+                    }
 
                     if (hasLink) {
                         IconButton(
                             onClick = { onOpenLink() },
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.OpenInNew,

@@ -1,6 +1,12 @@
 package com.example.telecom
 
+import android.app.ActivityOptions
 import android.app.Notification
+import android.app.PendingIntent
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import java.util.concurrent.ConcurrentHashMap
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -20,6 +26,47 @@ class XenoNotificationListenerService : NotificationListenerService() {
 
     companion object {
         private var instance: XenoNotificationListenerService? = null
+
+        /** Application context, kept so a button press can still be sent after the listener was rebound. */
+        @Volatile private var appContext: Context? = null
+
+        /**
+         * The last-seen copy of every active notification. The buttons' PendingIntents live in here, so
+         * a press still works when asking the system for the active list fails (listener rebinding,
+         * Doze, the app updating the notification a moment earlier).
+         */
+        private val sbnCache = ConcurrentHashMap<String, StatusBarNotification>()
+
+        /** When each notification was first seen. Updates (download progress, call state) must not re-order or re-key the list. */
+        private val firstSeen = ConcurrentHashMap<String, Long>()
+
+        /**
+         * One place that fires a notification's PendingIntent. On Android 14+ the sender has to opt in
+         * to starting an activity from it, which is what made call buttons (Answer / Decline) silently
+         * do nothing in some states.
+         */
+        private fun sendPending(pi: PendingIntent, fillIn: Intent? = null): Boolean {
+            return try {
+                val ctx = appContext
+                when {
+                    ctx != null && Build.VERSION.SDK_INT >= 34 -> {
+                        val options = ActivityOptions.makeBasic().apply {
+                            setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                        }
+                        pi.send(ctx, 0, fillIn, null, null, null, options.toBundle())
+                    }
+                    ctx != null -> pi.send(ctx, 0, fillIn)
+                    else -> pi.send()
+                }
+                true
+            } catch (e: PendingIntent.CanceledException) {
+                Log.w("NotificationListener", "Notification action was cancelled by its app", e)
+                false
+            } catch (e: Exception) {
+                Log.w("NotificationListener", "Couldn't send notification action", e)
+                false
+            }
+        }
 
         private val WHATSAPP_PACKAGES = setOf("com.whatsapp", "com.whatsapp.w4b")
 
@@ -59,8 +106,7 @@ class XenoNotificationListenerService : NotificationListenerService() {
                 val action = actions.firstOrNull { HANG_UP_TITLE.containsMatchIn(it.title ?: "") }
                     ?: actions.singleOrNull()
                     ?: return false
-                action.actionIntent?.send() ?: return false
-                true
+                sendPending(action.actionIntent ?: return false)
             } catch (e: Exception) {
                 Log.w("NotificationListener", "Couldn't press WhatsApp hang-up action", e)
                 false
@@ -253,19 +299,21 @@ class XenoNotificationListenerService : NotificationListenerService() {
                 .sortedByDescending { it.postTime }
         }
 
-        private fun findActive(key: String): StatusBarNotification? =
-            try {
+        private fun findActive(key: String): StatusBarNotification? {
+            val live = try {
                 instance?.activeNotifications?.firstOrNull { it.key == key }
             } catch (_: Exception) {
                 null
             }
+            return live ?: sbnCache[key]
+        }
 
         /** Opens the app the notification belongs to, exactly as tapping it in the system shade would. */
         fun openNotification(key: String): Boolean {
             return try {
                 val sbn = findActive(key) ?: return false
                 val pi = sbn.notification.contentIntent ?: return false
-                pi.send()
+                if (!sendPending(pi)) return false
                 if (sbn.notification.flags and Notification.FLAG_AUTO_CANCEL != 0) {
                     instance?.cancelNotification(key)
                 }
@@ -281,8 +329,7 @@ class XenoNotificationListenerService : NotificationListenerService() {
             return try {
                 val sbn = findActive(key) ?: return false
                 val action = sbn.notification.actions?.getOrNull(actionIndex) ?: return false
-                action.actionIntent?.send() ?: return false
-                true
+                sendPending(action.actionIntent ?: return false)
             } catch (e: Exception) {
                 Log.w("NotificationListener", "Couldn't run notification action", e)
                 false
@@ -302,8 +349,7 @@ class XenoNotificationListenerService : NotificationListenerService() {
                 if (android.os.Build.VERSION.SDK_INT >= 28) {
                     android.app.RemoteInput.setResultsSource(fill, android.app.RemoteInput.SOURCE_FREE_FORM_INPUT)
                 }
-                action.actionIntent?.send(context, 0, fill) ?: return false
-                true
+                sendPending(action.actionIntent ?: return false, fill)
             } catch (e: Exception) {
                 Log.w("NotificationListener", "Couldn't send reply", e)
                 false
@@ -316,6 +362,7 @@ class XenoNotificationListenerService : NotificationListenerService() {
             } catch (e: Exception) {
                 Log.e("NotificationListener", "Error cancelling notification $key", e)
             }
+            sbnCache.remove(key)
             _notificationsFlow.value = _notificationsFlow.value.filter { it.key != key }
         }
 
@@ -325,13 +372,27 @@ class XenoNotificationListenerService : NotificationListenerService() {
             } catch (e: Exception) {
                 Log.e("NotificationListener", "Error cancelling all notifications", e)
             }
-            _notificationsFlow.value = emptyList()
+            // Only what can really be cleared goes away. Ongoing items (calls, downloads, music) stay, as in
+            // the system shade, instead of vanishing here and reappearing on the next refresh.
+            val kept = _notificationsFlow.value.filter { !it.isClearable }
+            sbnCache.keys.retainAll(kept.map { it.key }.toSet())
+            _notificationsFlow.value = kept
         }
+    }
+
+    private val syncHandler = Handler(Looper.getMainLooper())
+    private val syncRunnable = Runnable { syncActiveNotifications() }
+
+    /** A burst of updates (a download posting progress) becomes one refresh instead of dozens. */
+    private fun scheduleSync() {
+        syncHandler.removeCallbacks(syncRunnable)
+        syncHandler.postDelayed(syncRunnable, 120L)
     }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
         instance = this
+        appContext = applicationContext
         syncActiveNotifications()
     }
 
@@ -345,20 +406,27 @@ class XenoNotificationListenerService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         super.onNotificationPosted(sbn)
         sbn?.let {
-            syncActiveNotifications()
+            sbnCache[it.key] = it
+            scheduleSync()
         }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         super.onNotificationRemoved(sbn)
         sbn?.let {
-            syncActiveNotifications()
+            sbnCache.remove(it.key)
+            firstSeen.remove(it.key)
+            scheduleSync()
         }
     }
 
     private fun syncActiveNotifications() {
         try {
             val active = activeNotifications ?: return
+            active.forEach { sbnCache[it.key] = it }
+            val activeKeys = active.map { it.key }.toSet()
+            sbnCache.keys.retainAll(activeKeys)
+            firstSeen.keys.retainAll(activeKeys)
 
             // Track WhatsApp's call notification (used by the in-app call controller)
             val callSbn = findWhatsAppCallNotification(active)
@@ -463,7 +531,8 @@ class XenoNotificationListenerService : NotificationListenerService() {
                         appName = appName,
                         title = shownTitle.ifBlank { appName },
                         text = shownText,
-                        postTime = sbn.postTime,
+                        // First-seen time, so an update never re-orders the list under the user's finger
+                        postTime = firstSeen.getOrPut(sbn.key) { sbn.postTime },
                         isClearable = sbn.isClearable,
                         bigText = big,
                         lines = if (chatLines.isNotEmpty()) chatLines else inboxLines,

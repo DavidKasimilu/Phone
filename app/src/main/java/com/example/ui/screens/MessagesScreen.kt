@@ -116,6 +116,15 @@ import com.example.ui.components.XenoSearchBar
 import com.example.ui.theme.Sizing
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.xenoColors
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.core.graphics.drawable.toBitmap
 
 @Composable
 fun MessagesScreen(
@@ -431,37 +440,70 @@ fun AppAlertsDrawerOverlay(
         // Opens collapsed (a few tiles); swiping down again, or the arrow, shows every tile and the brightness bar
         var togglesExpanded by remember { mutableStateOf(false) }
         val expandedNow by androidx.compose.runtime.rememberUpdatedState(togglesExpanded)
+        val currentClose by androidx.compose.runtime.rememberUpdatedState(onCloseDrawer)
 
-        val drawerNestedScrollConnection = remember(onCloseDrawer) {
+        // The drawer follows the finger while it is pulled up, then either leaves or springs back.
+        var pullY by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        var heightPx by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
+        val finger = remember { FingerState() }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val closeDistance = with(androidx.compose.ui.platform.LocalDensity.current) { 96.dp.toPx() }
+
+        suspend fun settle(velocityY: Float) {
+            val flung = velocityY < -1200f && pullY < -12f
+            if (pullY < -closeDistance || flung) {
+                currentClose()
+            } else if (pullY != 0f) {
+                androidx.compose.animation.core.animate(
+                    initialValue = pullY,
+                    targetValue = 0f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
+                ) { value, _ -> pullY = value }
+            }
+        }
+
+        // Scrolling lists: once the list is at its end, the leftover upward drag moves the drawer instead.
+        // Only real finger drags count, never the tail of a fling, and nothing carries over between gestures.
+        val pullConnection = remember {
             object : NestedScrollConnection {
-                var accumulatedUpDrag = 0f
-                var accumulatedDownDrag = 0f
+                var downAccum = 0f
 
-                override fun onPostScroll(
-                    consumed: Offset,
-                    available: Offset,
-                    source: NestedScrollSource
-                ): Offset {
-                    if (available.y < -8f) {
-                        accumulatedUpDrag += kotlin.math.abs(available.y)
-                        if (accumulatedUpDrag > 60f) {
-                            onCloseDrawer()
-                            accumulatedUpDrag = 0f
-                        }
-                    } else if (available.y > 0f) {
-                        accumulatedUpDrag = 0f
-                    }
-                    // Pulling down while already at the top of the list expands the toggles
-                    if (available.y > 8f && !expandedNow) {
-                        accumulatedDownDrag += available.y
-                        if (accumulatedDownDrag > 70f) {
-                            togglesExpanded = true
-                            accumulatedDownDrag = 0f
-                        }
-                    } else if (available.y < 0f) {
-                        accumulatedDownDrag = 0f
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (finger.down && pullY < 0f && available.y != 0f) {
+                        val next = (pullY + available.y).coerceIn(-heightPx, 0f)
+                        val used = next - pullY
+                        pullY = next
+                        return Offset(0f, used)
                     }
                     return Offset.Zero
+                }
+
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (!finger.down) return Offset.Zero
+                    if (available.y < 0f) {
+                        downAccum = 0f
+                        val next = (pullY + available.y).coerceIn(-heightPx, 0f)
+                        val used = next - pullY
+                        pullY = next
+                        return Offset(0f, used)
+                    }
+                    if (available.y > 0f && pullY == 0f && !expandedNow) {
+                        downAccum += available.y
+                        if (downAccum > 90f) {
+                            togglesExpanded = true
+                            downAccum = 0f
+                        }
+                    }
+                    return Offset.Zero
+                }
+
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    downAccum = 0f
+                    if (pullY < 0f) {
+                        settle(available.y)
+                        return available
+                    }
+                    return Velocity.Zero
                 }
             }
         }
@@ -469,17 +511,34 @@ fun AppAlertsDrawerOverlay(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
+                .onSizeChanged { heightPx = it.height.toFloat().coerceAtLeast(1f) }
+                .graphicsLayer { translationY = pullY }
+                // Watches whether a finger is down. Never consumes anything, so it cannot steal a tap.
                 .pointerInput(Unit) {
-                    var totalDy = 0f
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            finger.down = event.changes.any { it.pressed }
+                        }
+                    }
+                }
+                // Drags that no scrolling child claims: the toggle tiles, an empty list, the handle
+                .pointerInput(Unit) {
+                    var downAccum = 0f
                     detectVerticalDragGestures(
-                        onDragStart = { totalDy = 0f },
-                        onVerticalDrag = { _, dragAmount ->
-                            totalDy += dragAmount
-                            if (totalDy < -50f) {
-                                onCloseDrawer()
-                            } else if (totalDy > 70f && !expandedNow) {
-                                togglesExpanded = true
-                                totalDy = 0f
+                        onDragStart = { downAccum = 0f },
+                        onDragEnd = { scope.launch { settle(0f) } },
+                        onDragCancel = { scope.launch { settle(0f) } },
+                        onVerticalDrag = { change, dy ->
+                            if (dy < 0f || pullY < 0f) {
+                                change.consume()
+                                pullY = (pullY + dy).coerceIn(-heightPx, 0f)
+                            } else if (!expandedNow) {
+                                downAccum += dy
+                                if (downAccum > 90f) {
+                                    togglesExpanded = true
+                                    downAccum = 0f
+                                }
                             }
                         }
                     )
@@ -490,7 +549,6 @@ fun AppAlertsDrawerOverlay(
             shape = shape
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Drawer Body with swipe-up-to-dismiss support
                 DeviceNotificationsWindow(
                     notifications = notifications,
                     hasNotificationAccess = hasNotificationAccess,
@@ -514,11 +572,16 @@ fun AppAlertsDrawerOverlay(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .nestedScroll(drawerNestedScrollConnection)
+                        .nestedScroll(pullConnection)
                 )
             }
         }
     }
+}
+
+/** Tracks whether a finger is currently down, without ever touching the touch events. */
+private class FingerState {
+    @Volatile var down: Boolean = false
 }
 
 @Composable
@@ -751,41 +814,13 @@ fun DeviceNotificationsWindow(
                     }
                 }
             } else {
-                itemsIndexed(
-                    items = notifications,
-                    key = { index, notif -> "dev_notif_${notif.key}_${notif.postTime}_$index" }
-                ) { _, notif ->
+                // Keyed by the notification alone: the card (and a tap in progress on it) survives updates
+                items(notifications, key = { it.key }) { notif ->
                     SwipeableNotificationCard(
                         notification = notif,
                         onDismiss = { onDismissNotification(notif.key) },
                         modifier = Modifier.fillMaxWidth().animateItem()
                     )
-                }
-                if (notifications.isNotEmpty()) {
-                    item(key = "clear_all_footer") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 12.dp, bottom = 24.dp),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                                    .clickable(onClick = onClearAll)
-                                    .padding(horizontal = 28.dp, vertical = 16.dp)
-                                    .testTag("clear_all_notifications_button")
-                            ) {
-                                Text(
-                                    text = "Clear all",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -794,7 +829,7 @@ fun DeviceNotificationsWindow(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(bottom = 24.dp, end = 16.dp),
+                .padding(bottom = 92.dp, end = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.End
         ) {
@@ -821,6 +856,62 @@ fun DeviceNotificationsWindow(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Top", style = MaterialTheme.typography.labelMedium)
                 }
+            }
+        }
+
+        // Pinned at the bottom so it is always in reach, however long the list is
+        val clearableCount = notifications.count { it.isClearable }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(Color.Transparent, MaterialTheme.colorScheme.background)
+                    )
+                )
+                .navigationBarsPadding()
+                .padding(top = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            AnimatedVisibility(
+                visible = clearableCount > 0,
+                enter = fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.9f),
+                exit = fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.9f)
+            ) {
+                Surface(
+                    onClick = onClearAll,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("clear_all_notifications_button")
+                ) {
+                    Box(modifier = Modifier.padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
+                        Text("Clear all", style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+            }
+            // Handle: a tap closes, and a drag from here follows the finger
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(36.dp)
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null
+                    ) { onCloseDrawer?.invoke() }
+                    .testTag("notification_drawer_handle"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(40.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.outlineVariant)
+                )
             }
         }
     }
@@ -854,11 +945,20 @@ fun SwipeableNotificationCard(
         NotificationCard(
             notification = notification,
             onDismiss = onDismiss,
-            modifier = Modifier.fillMaxWidth()
+            // The card fades as it is dragged away
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    alpha = 1f - (kotlin.math.abs(dismissState.progress) * 0.8f).coerceIn(0f, 0.8f)
+                }
         )
     }
 }
 
+private val DeclineActionRegex = Regex("(?i)decline|reject|hang ?up|end call|leave")
+private val AcceptActionRegex = Regex("(?i)answer|accept")
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun NotificationCard(
     notification: DeviceNotification,
@@ -866,18 +966,40 @@ fun NotificationCard(
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val colors = MaterialTheme.colorScheme
     val appColor = remember(notification.appColorHex) {
         com.example.ui.components.parseHexColor(notification.appColorHex)
+    }
+    // The real icon of the app that posted it; a coloured dot when it can't be loaded
+    val appIcon = remember(notification.packageName) {
+        try {
+            context.packageManager.getApplicationIcon(notification.packageName).toBitmap(64, 64).asImageBitmap()
+        } catch (_: Throwable) {
+            null
+        }
     }
     var expanded by remember(notification.key) { mutableStateOf(false) }
     var replyingTo by remember(notification.key) { mutableStateOf<Int?>(null) }
     var replyText by remember(notification.key) { mutableStateOf("") }
 
     val showActions = notification.actions.isNotEmpty() && (expanded || notification.showsActionsInline)
+    val hasProgress = notification.progressMax > 0 || notification.progressIndeterminate
+    val determinate = notification.progressMax > 0 && !notification.progressIndeterminate
+    val progressFraction = if (determinate) {
+        (notification.progress.toFloat() / notification.progressMax).coerceIn(0f, 1f)
+    } else 0f
+    val animatedProgress by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = progressFraction,
+        animationSpec = androidx.compose.animation.core.tween(450),
+        label = "notification_progress"
+    )
+
+    fun toast(message: String) =
+        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
 
     Card(
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier
             .fillMaxWidth()
@@ -890,202 +1012,224 @@ fun NotificationCard(
                 .then(
                     if (notification.canOpen) {
                         Modifier.clickable {
-                            XenoNotificationListenerService.openNotification(notification.key)
+                            if (!XenoNotificationListenerService.openNotification(notification.key)) {
+                                toast("Couldn't open it")
+                            }
                         }
                     } else {
                         Modifier
                     }
                 )
-                .padding(14.dp)
+                .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 16.dp)
         ) {
+            // Header: app, time, expand, dismiss. Every control is a full 40dp target.
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = appColor.copy(alpha = 0.15f),
-                        modifier = Modifier.size(24.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.Notifications,
-                                contentDescription = null,
-                                tint = appColor,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = notification.appName,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = appColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                if (appIcon != null) {
+                    androidx.compose.foundation.Image(
+                        bitmap = appIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp).clip(RoundedCornerShape(6.dp))
                     )
-
-                    Text(
-                        text = "• ${notification.formattedTime}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                } else {
+                    Box(modifier = Modifier.size(20.dp).clip(CircleShape).background(appColor))
                 }
-
-                // Dropdown arrow: only when there is more to see (full text, lines or buttons)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "${notification.appName}  ·  ${notification.formattedTime}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
                 if (notification.isExpandable) {
                     IconButton(
                         onClick = { expanded = !expanded },
-                        modifier = Modifier
-                            .size(28.dp)
-                            .testTag("notification_expand_${notification.key}")
+                        modifier = Modifier.size(40.dp).testTag("notification_expand_${notification.key}")
                     ) {
                         Icon(
                             imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                             contentDescription = if (expanded) "Show less" else "Show more",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = colors.onSurfaceVariant,
                             modifier = Modifier.size(22.dp)
                         )
                     }
                 }
-
                 if (notification.isClearable) {
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(40.dp).testTag("notification_dismiss_${notification.key}")
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "Dismiss notification",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
+                            contentDescription = "Dismiss",
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = notification.title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = if (expanded) Int.MAX_VALUE else 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            val body = if (expanded) (notification.bigText ?: notification.text) else notification.text
-            if (body.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
+            Column(modifier = Modifier.padding(end = 12.dp)) {
                 Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = notification.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.onSurface,
                     maxLines = if (expanded) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
 
-            if (expanded && notification.lines.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(6.dp))
-                notification.lines.forEach { line ->
+                val body = if (expanded) (notification.bigText ?: notification.text) else notification.text
+                if (body.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
                     Text(
-                        text = line,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 1.dp)
+                        text = body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                        maxLines = if (expanded) Int.MAX_VALUE else 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
 
-            if (notification.progressMax > 0 || notification.progressIndeterminate) {
-                Spacer(modifier = Modifier.height(8.dp))
-                if (notification.progressIndeterminate || notification.progressMax <= 0) {
-                    androidx.compose.material3.LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().height(4.dp),
-                        color = appColor
-                    )
-                } else {
-                    androidx.compose.material3.LinearProgressIndicator(
-                        progress = { (notification.progress.toFloat() / notification.progressMax).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(4.dp),
-                        color = appColor
-                    )
+                if (expanded && notification.lines.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    notification.lines.forEach { line ->
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 1.dp)
+                        )
+                    }
                 }
-            }
 
-            // The notification's own buttons: Dismiss / Snooze / Mark as read / Reply ...
-            if (showActions) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    notification.actions.forEach { action ->
-                        androidx.compose.material3.FilledTonalButton(
-                            onClick = {
-                                if (action.acceptsReply) {
-                                    replyingTo = if (replyingTo == action.index) null else action.index
-                                } else {
-                                    XenoNotificationListenerService.performAction(notification.key, action.index)
-                                }
-                            },
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                            modifier = Modifier.testTag("notification_action_${notification.key}_${action.index}")
-                        ) {
-                            Text(action.title, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                // Downloads and other progress: a smooth bar with the percentage
+                if (hasProgress) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (determinate) {
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { animatedProgress },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(6.dp)
+                                    .clip(CircleShape),
+                                color = colors.primary,
+                                trackColor = colors.surfaceContainerHighest
+                            )
+                            Text(
+                                text = "${(progressFraction * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 12.dp)
+                            )
+                        } else {
+                            androidx.compose.material3.LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(CircleShape),
+                                color = colors.primary,
+                                trackColor = colors.surfaceContainerHighest
+                            )
                         }
                     }
                 }
-            }
 
-            // Inline reply
-            val replyAction = notification.actions.firstOrNull { it.index == replyingTo }
-            if (replyAction != null) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    androidx.compose.material3.OutlinedTextField(
-                        value = replyText,
-                        onValueChange = { replyText = it },
-                        placeholder = { Text(replyAction.replyHint ?: "Reply", style = MaterialTheme.typography.bodySmall) },
-                        singleLine = false,
-                        maxLines = 3,
-                        shape = RoundedCornerShape(22.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("notification_reply_field_${notification.key}")
-                    )
-                    IconButton(
-                        enabled = replyText.isNotBlank(),
-                        onClick = {
-                            val ok = XenoNotificationListenerService.sendReply(
-                                context, notification.key, replyAction.index, replyText.trim()
-                            )
-                            if (ok) {
-                                replyText = ""
-                                replyingTo = null
-                            } else {
-                                android.widget.Toast.makeText(context, "Couldn't send the reply", android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        modifier = Modifier.testTag("notification_reply_send_${notification.key}")
+                // The notification's own buttons. Real buttons, at least 48dp tall, and a failed press says so.
+                if (showActions) {
+                    Spacer(Modifier.height(12.dp))
+                    androidx.compose.foundation.layout.FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        maxItemsInEachRow = 3
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send reply", tint = appColor)
+                        notification.actions.forEach { action ->
+                            val isDecline = DeclineActionRegex.containsMatchIn(action.title)
+                            val isAccept = AcceptActionRegex.containsMatchIn(action.title)
+                            val container = when {
+                                isAccept -> MaterialTheme.xenoColors.whatsapp
+                                isDecline -> colors.errorContainer
+                                else -> colors.secondaryContainer
+                            }
+                            val content = when {
+                                isAccept -> MaterialTheme.xenoColors.onWhatsapp
+                                isDecline -> colors.onErrorContainer
+                                else -> colors.onSecondaryContainer
+                            }
+                            androidx.compose.material3.Button(
+                                onClick = {
+                                    if (action.acceptsReply) {
+                                        replyingTo = if (replyingTo == action.index) null else action.index
+                                    } else if (!XenoNotificationListenerService.performAction(notification.key, action.index)) {
+                                        toast("Couldn't do that")
+                                    }
+                                },
+                                shape = CircleShape,
+                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                    containerColor = container,
+                                    contentColor = content
+                                ),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("notification_action_${notification.key}_${action.index}")
+                            ) {
+                                Text(
+                                    text = action.title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Inline reply
+                val replyAction = notification.actions.firstOrNull { it.index == replyingTo }
+                if (replyAction != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = replyText,
+                            onValueChange = { replyText = it },
+                            placeholder = { Text(replyAction.replyHint ?: "Reply", style = MaterialTheme.typography.bodySmall) },
+                            singleLine = false,
+                            maxLines = 3,
+                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("notification_reply_field_${notification.key}")
+                        )
+                        IconButton(
+                            enabled = replyText.isNotBlank(),
+                            onClick = {
+                                val ok = XenoNotificationListenerService.sendReply(
+                                    context, notification.key, replyAction.index, replyText.trim()
+                                )
+                                if (ok) {
+                                    replyText = ""
+                                    replyingTo = null
+                                } else {
+                                    toast("Couldn't send the reply")
+                                }
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("notification_reply_send_${notification.key}")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send reply", tint = colors.primary)
+                        }
                     }
                 }
             }
@@ -1110,7 +1254,7 @@ fun SmsThreadItem(
         Color(0xFFFF8BCB), Color(0xFF81C995), Color(0xFFFFA45C),
         Color(0xFF7FD6E8), Color(0xFFFFD666), Color(0xFFC6A0F6)
     )
-    val onPastel = MaterialTheme.colorScheme.background
+    val onPastel = Color(0xFF1F1F1F) // constant: it sits on a pastel avatar in both themes
     val avatarColor = avatarPalette[kotlin.math.abs(thread.displayName.hashCode()) % avatarPalette.size]
     val isNumberLike = thread.displayName.firstOrNull()?.let { !it.isLetter() } ?: true
 

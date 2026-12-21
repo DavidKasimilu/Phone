@@ -880,17 +880,19 @@ fun DeviceNotificationsWindow(
                 enter = fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.9f),
                 exit = fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.9f)
             ) {
+                // Transparent with a hairline outline: present, but not shouting
                 Surface(
                     onClick = onClearAll,
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
-                        .height(48.dp)
+                        .height(44.dp)
                         .testTag("clear_all_notifications_button")
                 ) {
-                    Box(modifier = Modifier.padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
-                        Text("Clear all", style = MaterialTheme.typography.titleSmall)
+                    Box(modifier = Modifier.padding(horizontal = 28.dp), contentAlignment = Alignment.Center) {
+                        Text("Clear all", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -936,6 +938,7 @@ fun SwipeableNotificationCard(
             }
         }
     )
+    var cardWidth by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
     androidx.compose.material3.SwipeToDismissBox(
         state = dismissState,
         modifier = modifier,
@@ -946,11 +949,18 @@ fun SwipeableNotificationCard(
         NotificationCard(
             notification = notification,
             onDismiss = onDismiss,
-            // The card fades as it is dragged away
+            // Fully solid at rest; it only fades while it is actually being dragged away
             modifier = Modifier
                 .fillMaxWidth()
+                .onSizeChanged { cardWidth = it.width.toFloat().coerceAtLeast(1f) }
                 .graphicsLayer {
-                    alpha = 1f - (kotlin.math.abs(dismissState.progress) * 0.8f).coerceIn(0f, 0.8f)
+                    val offset = try {
+                        dismissState.requireOffset()
+                    } catch (_: IllegalStateException) {
+                        0f
+                    }
+                    val dragged = if (offset.isNaN()) 0f else kotlin.math.abs(offset) / cardWidth
+                    alpha = (1f - dragged * 0.8f).coerceIn(0.2f, 1f)
                 }
         )
     }

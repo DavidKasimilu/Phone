@@ -81,7 +81,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.Image
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.foundation.layout.matchParentSize
 
 // ---------------------------------------------------------------------------------------------
 // Model
@@ -93,11 +92,12 @@ data class DrawerEntry(
     val label: String,
     val badge: Int = 0,
     val icon: @Composable (Dp) -> Unit,
-    val onClick: () -> Unit,
     /** Long-press menu (Edit / Close / Delete for a cloned app). Empty = no menu. */
     val menu: List<DrawerMenuItem> = emptyList(),
     /** True while the app is open in the background: the tile gets a small dot. */
-    val running: Boolean = false
+    val running: Boolean = false,
+    /** Kept last so callers can pass it as a trailing lambda. */
+    val onClick: () -> Unit
 )
 
 data class DrawerMenuItem(

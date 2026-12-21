@@ -41,6 +41,12 @@ import com.example.ui.components.EmptyState
 import com.example.ui.components.XenoSearchBar
 import com.example.ui.components.pressScale
 import com.example.ui.theme.Spacing
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 
 /**
  * Phase 4 · the "Apps" destination.
@@ -125,43 +131,76 @@ fun AppsScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppTile(entry: DrawerEntry) {
     val press = remember { MutableInteractionSource() }
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .fillMaxWidth()
-            .pressScale(press)
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(
-                interactionSource = press,
-                indication = LocalIndication.current,
-                role = Role.Button,
-                onClick = entry.onClick
-            )
-            .padding(vertical = Spacing.sm, horizontal = Spacing.xs)
-            .testTag("apps_tile_${entry.key}")
-    ) {
-        Box(contentAlignment = Alignment.TopEnd) {
-            entry.icon(56.dp)
-            if (entry.badge > 0) {
-                Badge(modifier = Modifier.offset(x = 6.dp, y = (-4).dp)) {
-                    Text(
-                        text = if (entry.badge > 99) "99+" else entry.badge.toString(),
-                        style = MaterialTheme.typography.labelSmall
+    var menuOpen by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .pressScale(press)
+                .clip(MaterialTheme.shapes.medium)
+                .combinedClickable(
+                    interactionSource = press,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                    onClick = entry.onClick,
+                    onLongClick = if (entry.menu.isNotEmpty()) ({ menuOpen = true }) else null
+                )
+                .padding(vertical = Spacing.sm, horizontal = Spacing.xs)
+                .testTag("apps_tile_${entry.key}")
+        ) {
+            Box(contentAlignment = Alignment.TopEnd) {
+                entry.icon(56.dp)
+                if (entry.badge > 0) {
+                    Badge(modifier = Modifier.offset(x = 6.dp, y = (-4).dp)) {
+                        Text(
+                            text = if (entry.badge > 99) "99+" else entry.badge.toString(),
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+                if (entry.running) {
+                    // Open in the background
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(14.dp)
+                            .background(colors.background, CircleShape)
+                            .padding(3.dp)
+                            .background(colors.primary, CircleShape)
                     )
                 }
             }
+            Text(
+                text = entry.label,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = Spacing.xs + 2.dp)
+            )
         }
-        Text(
-            text = entry.label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = Spacing.xs + 2.dp)
-        )
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            entry.menu.forEach { item ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = item.label,
+                            color = if (item.destructive) colors.error else colors.onSurface
+                        )
+                    },
+                    onClick = {
+                        menuOpen = false
+                        item.onClick()
+                    }
+                )
+            }
+        }
     }
 }

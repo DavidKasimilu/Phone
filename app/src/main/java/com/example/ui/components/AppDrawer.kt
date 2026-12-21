@@ -75,6 +75,13 @@ import com.example.ui.screens.resolveCloneCleanLabel
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.material3.MaterialTheme
+import coil.request.SuccessResult
+import androidx.core.graphics.drawable.toBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.Image
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.layout.matchParentSize
 
 // ---------------------------------------------------------------------------------------------
 // Model
@@ -86,6 +93,16 @@ data class DrawerEntry(
     val label: String,
     val badge: Int = 0,
     val icon: @Composable (Dp) -> Unit,
+    val onClick: () -> Unit,
+    /** Long-press menu (Edit / Close / Delete for a cloned app). Empty = no menu. */
+    val menu: List<DrawerMenuItem> = emptyList(),
+    /** True while the app is open in the background: the tile gets a small dot. */
+    val running: Boolean = false
+)
+
+data class DrawerMenuItem(
+    val label: String,
+    val destructive: Boolean = false,
     val onClick: () -> Unit
 )
 
@@ -391,18 +408,33 @@ private fun brandIconRequest(context: Context, url: String): ImageRequest =
         .crossfade(false) // a fade on every open is what made the icons "flash"
         .build()
 
+/** Decoded brand logos, kept for the life of the app so a tile never has to "load" twice. */
+private object BrandBitmapCache {
+    private val map = java.util.concurrent.ConcurrentHashMap<String, ImageBitmap>()
+    fun get(url: String): ImageBitmap? = map[url]
+    fun put(url: String, bitmap: ImageBitmap) { map[url] = bitmap }
+}
+
+private suspend fun loadBrandBitmap(context: Context, url: String): ImageBitmap? {
+    BrandBitmapCache.get(url)?.let { return it }
+    val result = BrandImageLoader.get(context).execute(brandIconRequest(context, url))
+    val drawable = (result as? SuccessResult)?.drawable ?: return null
+    val bitmap = drawable.toBitmap(256, 256).asImageBitmap()
+    BrandBitmapCache.put(url, bitmap)
+    return bitmap
+}
+
 /**
- * Warm the image cache for every brand logo in [instances], so the drawer opens with all icons
- * already in memory. Call once when the list of clone apps changes.
+ * Decode every brand logo once, up front. After this the launcher draws every logo in its very first
+ * frame, with no loading state at all. Call from a LaunchedEffect when the list of clones changes.
  */
-fun preloadBrandIcons(context: Context, instances: List<ClonedAppInstance>) {
-    val loader = BrandImageLoader.get(context)
+suspend fun preloadBrandIcons(context: Context, instances: List<ClonedAppInstance>) {
     instances.mapNotNull { detectBrand(it) }.distinct().forEach { brand ->
-        loader.enqueue(brandIconRequest(context, "https://cdn.simpleicons.org/${brand.slug}/${brand.glyphHex}"))
+        loadBrandBitmap(context, "https://cdn.simpleicons.org/${brand.slug}/${brand.glyphHex}")
     }
 }
 
-/** Icon for one cloned app in the drawer. */
+/** Icon for one cloned app. Draws from the cache when it can, so it never flashes or changes. */
 @Composable
 fun BrandAppIcon(instance: ClonedAppInstance, size: Dp) {
     val brand = remember(instance) { detectBrand(instance) }
@@ -415,16 +447,29 @@ fun BrandAppIcon(instance: ClonedAppInstance, size: Dp) {
     }
 
     val context = LocalContext.current
-    val loader = remember { BrandImageLoader.get(context) }
     val url = remember(brand) { "https://cdn.simpleicons.org/${brand.slug}/${brand.glyphHex}" }
+    // Already decoded: the logo is part of the first frame, nothing loads and nothing pops in
+    val cached = BrandBitmapCache.get(url)
+    var bitmap by remember(url) { mutableStateOf(cached) }
     var failed by remember(url) { mutableStateOf(false) }
+    val appear = remember(url) { Animatable(if (cached != null) 1f else 0f) }
+
+    LaunchedEffect(url) {
+        if (bitmap == null) {
+            val loaded = loadBrandBitmap(context, url)
+            if (loaded != null) {
+                bitmap = loaded
+                appear.animateTo(1f, tween(160)) // only ever happens the first time on a fresh install
+            } else {
+                failed = true
+            }
+        }
+    }
 
     Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
         if (failed) {
-            // Offline and never cached: the built-in icon, from the very first frame
             fallback()
         } else {
-            // The brand-coloured tile is always painted, so nothing changes shape when the logo arrives
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -434,15 +479,36 @@ fun BrandAppIcon(instance: ClonedAppInstance, size: Dp) {
                         else Brush.linearGradient(listOf(brand.colors[0], brand.colors[0]))
                     )
             )
-            SubcomposeAsyncImage(
-                model = remember(url) { brandIconRequest(context, url) },
-                imageLoader = loader,
-                contentDescription = resolveCloneCleanLabel(instance),
-                onError = { failed = true },
-                loading = {},
-                modifier = Modifier.matchParentSize().padding(size * 0.24f)
-            )
+            bitmap?.let { logo ->
+                Image(
+                    bitmap = logo,
+                    contentDescription = resolveCloneCleanLabel(instance),
+                    modifier = Modifier
+                        .matchParentSize()
+                        .padding(size * 0.24f)
+                        .alpha(appear.value)
+                )
+            }
         }
+    }
+}
+
+/** The "+" tile: same size and shape as an app icon, neutral so it never competes with them. */
+@Composable
+fun PlusAppIcon(size: Dp) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(size * 0.28f))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Add,
+            contentDescription = "Add app",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(size * 0.45f)
+        )
     }
 }
 

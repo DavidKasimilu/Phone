@@ -94,6 +94,13 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 
 /**
  * Process-wide persistent Torch controller that keeps the flashlight ON across
@@ -355,6 +362,8 @@ fun QuickTogglesPanel(
         mutableFloatStateOf(currentSys.coerceIn(0.05f, 1.0f))
     }
 
+    var askedWriteSettings by remember { mutableStateOf(false) }
+
     fun updateBrightness(level: Float) {
         val clamped = level.coerceIn(0.05f, 1.0f)
         brightnessLevel = clamped
@@ -376,8 +385,9 @@ fun QuickTogglesPanel(
                         (clamped * 255).toInt()
                     )
                 } catch (_: Exception) {}
-            } else {
-                // Request permission if not granted
+            } else if (!askedWriteSettings) {
+                // Request permission if not granted (once per panel, not on every drag event)
+                askedWriteSettings = true
                 try {
                     val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
                         data = Uri.parse("package:${context.packageName}")
@@ -462,50 +472,14 @@ fun QuickTogglesPanel(
             .fillMaxWidth()
             .testTag("quick_toggles_card")
     ) {
-        // Brightness bar: only when the shade is extended
+        // Brightness: a single rounded bar you can tap or drag. Only when the shade is extended.
         AnimatedVisibility(visible = tilesExpanded) {
             Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(40.dp))
-                .background(Color(0xFF303030))
-                .padding(horizontal = 18.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(
-                imageVector = when {
-                    brightnessLevel < 0.35f -> Icons.Filled.BrightnessLow
-                    brightnessLevel < 0.75f -> Icons.Filled.BrightnessMedium
-                    else -> Icons.Filled.BrightnessHigh
-                },
-                contentDescription = "Brightness",
-                tint = Color(0xFFE2E2E2),
-                modifier = Modifier.size(22.dp)
-            )
-            Slider(
-                value = brightnessLevel,
-                onValueChange = { updateBrightness(it) },
-                valueRange = 0.05f..1.0f,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("brightness_slider"),
-                colors = SliderDefaults.colors(
-                    thumbColor = Color(0xFFE2E2E2),
-                    activeTrackColor = Color(0xFFE2E2E2),
-                    inactiveTrackColor = Color(0xFF4A4A4A)
+                BrightnessBar(
+                    level = ((brightnessLevel - 0.05f) / 0.95f).coerceIn(0f, 1f),
+                    onLevelChange = { fraction -> updateBrightness(0.05f + fraction * 0.95f) }
                 )
-            )
-            Text(
-                text = "${(brightnessLevel * 100).toInt()}%",
-                fontSize = 13.sp,
-                color = Color(0xFFC6C6C6),
-                modifier = Modifier.width(38.dp)
-            )
-        }
-
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
 
@@ -622,7 +596,7 @@ fun QuickTogglesPanel(
             Icon(
                 imageVector = if (tilesExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                 contentDescription = if (tilesExpanded) "Show fewer tiles" else "Show more tiles",
-                tint = Color(0xFFC6C6C6),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
@@ -631,6 +605,53 @@ fun QuickTogglesPanel(
                     .testTag("toggle_more_tiles")
             )
         }
+    }
+}
+
+@Composable
+private fun BrightnessBar(
+    level: Float,
+    onLevelChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(colors.surfaceContainer)
+            .pointerInput(Unit) {
+                detectTapGestures { offset -> onLevelChange((offset.x / size.width).coerceIn(0f, 1f)) }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    onLevelChange((change.position.x / size.width).coerceIn(0f, 1f))
+                }
+            }
+            .testTag("brightness_slider")
+    ) {
+        // The filled part is the brightness
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(level)
+                .background(colors.primary)
+        )
+        Icon(
+            imageVector = when {
+                level < 0.35f -> Icons.Filled.BrightnessLow
+                level < 0.75f -> Icons.Filled.BrightnessMedium
+                else -> Icons.Filled.BrightnessHigh
+            },
+            contentDescription = "Brightness",
+            tint = if (level > 0.14f) colors.onPrimary else colors.onSurfaceVariant,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 18.dp)
+                .size(22.dp)
+        )
     }
 }
 
@@ -645,51 +666,53 @@ private fun ShadeTile(
     modifier: Modifier = Modifier,
     showChevron: Boolean = false
 ) {
-    val textColor = if (active) Color(0xFF1F1F1F) else Color(0xFFE2E2E2)
-    val subColor = if (active) Color(0xFF444444) else Color(0xFFC6C6C6)
-    Row(
+    val colors = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        targetValue = if (active) colors.primaryContainer else colors.surfaceContainer,
+        animationSpec = tween(200),
+        label = "shade_tile_container"
+    )
+    val content = if (active) colors.onPrimaryContainer else colors.onSurface
+    val sub = if (active) colors.onPrimaryContainer.copy(alpha = 0.72f) else colors.onSurfaceVariant
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(28.dp),
+        color = container,
         modifier = modifier
-            .height(72.dp)
-            .clip(RoundedCornerShape(36.dp))
-            .background(if (active) Color(0xFFE2E2E2) else Color(0xFF303030))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+            .height(64.dp)
+            .testTag(testTag)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = title,
-            tint = textColor,
-            modifier = Modifier.size(24.dp)
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                color = textColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = content,
+                modifier = Modifier.size(22.dp)
             )
-            if (!subtitle.isNullOrBlank()) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = subtitle,
-                    fontSize = 14.sp,
-                    color = subColor,
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = content,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = sub,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-        }
-        if (showChevron) {
-            Icon(
-                imageVector = Icons.Filled.ChevronRight,
-                contentDescription = null,
-                tint = textColor,
-                modifier = Modifier.size(20.dp)
-            )
         }
     }
 }

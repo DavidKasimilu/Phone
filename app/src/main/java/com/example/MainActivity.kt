@@ -127,6 +127,10 @@ import androidx.compose.material3.Icon
 import com.example.ui.components.XenoBottomBar
 import com.example.ui.screens.AppsScreen
 import com.example.ui.theme.Spacing
+import com.example.ui.components.AddCloneDialog
+import com.example.ui.components.EditCloneDialog
+import com.example.ui.components.DrawerMenuItem
+import com.example.ui.components.PlusAppIcon
 
 class MainActivity : ComponentActivity() {
 
@@ -686,7 +690,7 @@ fun XenoApp(
             uiState.selectedVideoItem == null &&
             !uiState.isBrowserFullscreenVideo
 
-        val drawerSections = remember(uiState.spaceClones, unreadSmsCount, uiState.activeSpaceInstanceId) {
+        val drawerSections = remember(uiState.spaceClones, unreadSmsCount, uiState.activeSpaceInstanceId, uiState.activeSpaceDock, uiState.minimizedSpaceCloneIds) {
             val glyph: (androidx.compose.ui.graphics.vector.ImageVector, Color, Color, String) -> (@Composable (androidx.compose.ui.unit.Dp) -> Unit) =
                 { icon, top, bottom, label -> { size -> GlyphAppIcon(icon, top, bottom, size, label) } }
             listOf(
@@ -721,15 +725,23 @@ fun XenoApp(
                 DrawerSection(
                     title = "Clone space",
                     entries = uiState.spaceClones.map { clone ->
+                        // Open in the background (docked or minimized) = it can be closed from here
+                        val running = clone.instanceId in uiState.activeSpaceDock ||
+                            clone.instanceId in uiState.minimizedSpaceCloneIds
                         DrawerEntry(
                             key = clone.instanceId,
                             label = resolveCloneCleanLabel(clone),
                             icon = { size -> BrandAppIcon(clone, size) },
+                            running = running,
+                            menu = buildList {
+                                add(DrawerMenuItem("Edit") { viewModel.openEditCloneDialog(clone) })
+                                if (running) add(DrawerMenuItem("Close") { viewModel.closeCloneFromDock(clone.instanceId) })
+                                add(DrawerMenuItem("Delete", destructive = true) { viewModel.deleteAppClone(clone.instanceId) })
+                            },
                             onClick = { viewModel.launchCloneWorkspace(clone.instanceId) }
                         )
-                    } + DrawerEntry("manage_clones", "Add / manage", 0, glyph(Icons.Filled.Layers, Color(0xFF7E57C2), Color(0xFF5E35B1), "Manage apps")) {
-                        if (uiState.activeSpaceInstanceId != null) viewModel.minimizeCloneWorkspace()
-                        viewModel.selectTab(XenoTab.CLONE_SPACE)
+                    } + DrawerEntry("add_clone", "Add", 0, { size -> PlusAppIcon(size) }) {
+                        viewModel.openAddCloneDialog()
                     }
                 ),
                 DrawerSection(
@@ -984,7 +996,13 @@ fun XenoApp(
                                         .fillMaxSize()
                                 ) {
                             androidx.compose.animation.Crossfade(
-                                targetState = if (uiState.currentTab == XenoTab.CLONE_SPACE) XenoTab.BROWSER else uiState.currentTab,
+                                targetState = when {
+                                    // No clone open: always the Apps launcher. The old Space screen is gone, so leaving
+                                    // a clone (Home / Close) goes straight there with nothing flashing in between.
+                                    uiState.currentTab == XenoTab.CLONE_SPACE && uiState.activeSpaceInstanceId == null -> XenoTab.APPS
+                                    uiState.currentTab == XenoTab.CLONE_SPACE -> XenoTab.BROWSER
+                                    else -> uiState.currentTab
+                                },
                                 animationSpec = androidx.compose.animation.core.tween(150),
                                 label = "main_tab"
                             ) { shownTab ->
@@ -1089,6 +1107,23 @@ fun XenoApp(
                                         sections = appsSections,
                                         modifier = Modifier.fillMaxSize()
                                     )
+                                    // The add / edit app dialogs live here now (they used to be inside the Space screen)
+                                    if (uiState.showAddCloneDialog) {
+                                        AddCloneDialog(
+                                            onDismiss = { viewModel.closeAddCloneDialog() },
+                                            onCloneCreated = { pkg, appName, name, badgeTag, badgeColorHex ->
+                                                viewModel.createAppClone(pkg, appName, name, badgeTag, badgeColorHex)
+                                            }
+                                        )
+                                    }
+                                    uiState.selectedCloneForEdit?.let { cloneToEdit ->
+                                        EditCloneDialog(
+                                            instance = cloneToEdit,
+                                            onDismiss = { viewModel.closeEditCloneDialog() },
+                                            onSave = { viewModel.updateAppClone(it) },
+                                            onDelete = { viewModel.deleteAppClone(it) }
+                                        )
+                                    }
                                 }
                                 XenoTab.SETTINGS -> {
                                     SettingsScreen(

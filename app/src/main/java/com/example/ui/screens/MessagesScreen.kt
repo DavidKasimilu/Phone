@@ -447,6 +447,7 @@ fun AppAlertsDrawerOverlay(
         var pullY by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         var heightPx by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
         val finger = remember { FingerState() }
+        val drawerListState = androidx.compose.foundation.lazy.rememberLazyListState()
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         val closeDistance = with(androidx.compose.ui.platform.LocalDensity.current) { 96.dp.toPx() }
 
@@ -516,10 +517,30 @@ fun AppAlertsDrawerOverlay(
                 .graphicsLayer { translationY = pullY }
                 // Watches whether a finger is down. Never consumes anything, so it cannot steal a tap.
                 .pointerInput(Unit) {
+                    val expandDistance = 64.dp.toPx()
                     awaitPointerEventScope {
+                        var startY = 0f
+                        var expandedByThisDrag = false
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
-                            finger.down = event.changes.any { it.pressed }
+                            val change = event.changes.firstOrNull()
+                            val down = event.changes.any { it.pressed }
+                            if (down && !finger.down) {
+                                // a new gesture begins
+                                startY = change?.position?.y ?: 0f
+                                expandedByThisDrag = false
+                            }
+                            finger.down = down
+                            // Swipe down again while the list is at the top: show every control and the brightness bar.
+                            // Watched here (observing only) so it never depends on who consumed the scroll.
+                            if (down && change != null && !expandedNow && !expandedByThisDrag && pullY == 0f) {
+                                val atTop = drawerListState.firstVisibleItemIndex == 0 &&
+                                    drawerListState.firstVisibleItemScrollOffset == 0
+                                if (atTop && change.position.y - startY > expandDistance) {
+                                    togglesExpanded = true
+                                    expandedByThisDrag = true
+                                }
+                            }
                         }
                     }
                 }
@@ -570,6 +591,7 @@ fun AppAlertsDrawerOverlay(
                     onCloseDrawer = onCloseDrawer,
                     togglesExpanded = togglesExpanded,
                     onTogglesExpandedChange = { togglesExpanded = it },
+                    listState = drawerListState,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -604,9 +626,9 @@ fun DeviceNotificationsWindow(
     onCloseDrawer: (() -> Unit)? = null,
     togglesExpanded: Boolean = false,
     onTogglesExpandedChange: (Boolean) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState()
 ) {
-    val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
     val showScrollToTop by remember {

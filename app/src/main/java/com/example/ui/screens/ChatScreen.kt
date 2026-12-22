@@ -805,87 +805,55 @@ fun ChatScreen(
             }
         }
 
-        // Message Action Modal (Copy / Quote to Composer / Delete)
+        // Long-press actions: a small, quiet bottom sheet
         selectedMessageForAction?.let { msg ->
-            AlertDialog(
+            val simName = msg.simName?.takeIf { it.isNotBlank() }
+                ?: availableSims.find { it.subscriptionId == msg.subId }?.carrierName
+                ?: availableSims.firstOrNull()?.carrierName
+                ?: "SIM"
+            androidx.compose.material3.ModalBottomSheet(
                 onDismissRequest = { selectedMessageForAction = null },
-                title = { Text("Message Options") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                containerColor = MaterialTheme.colorScheme.surfaceContainer
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 20.dp)) {
+                    androidx.compose.material3.Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         SelectionContainer {
                             Text(
                                 text = msg.body,
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 4,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(14.dp)
                             )
-                        }
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                        val simName = msg.simName?.takeIf { it.isNotBlank() }
-                            ?: availableSims.find { it.subscriptionId == msg.subId }?.carrierName
-                            ?: availableSims.firstOrNull()?.carrierName
-                            ?: "SIM"
-                        Text(
-                            text = if (msg.isSent) {
-                                "Sent via $simName • ${msg.deliveryStatus.label} • ${msg.formattedTime}"
-                            } else {
-                                "Received via $simName • ${msg.formattedTime}"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                },
-                confirmButton = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(
-                            onClick = {
-                                inputText = if (inputText.isBlank()) msg.body else "$inputText ${msg.body}"
-                                selectedMessageForAction = null
-                                clipboardFeedbackText = "Inserted into message box"
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.ContentPaste,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Paste to Input")
-                        }
-                        TextButton(
-                            onClick = {
-                                copyToClipboard("Message", msg.body, copiedMsgId = msg.id)
-                                selectedMessageForAction = null
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.ContentCopy,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Copy")
                         }
                     }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = {
+                    Text(
+                        text = if (msg.isSent) "$simName · ${msg.deliveryStatus.label} · ${msg.formattedTime}"
+                        else "$simName · ${msg.formattedTime}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 12.dp)
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        MessageAction(Icons.Outlined.ContentCopy, "Copy") {
+                            copyToClipboard("Message", msg.body, copiedMsgId = msg.id)
+                            selectedMessageForAction = null
+                        }
+                        MessageAction(Icons.Filled.ContentPaste, "Reuse") {
+                            inputText = if (inputText.isBlank()) msg.body else "$inputText ${msg.body}"
+                            selectedMessageForAction = null
+                        }
+                        MessageAction(Icons.Filled.Delete, "Delete", MaterialTheme.colorScheme.error) {
                             onDeleteMessage(msg.id)
                             selectedMessageForAction = null
                         }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
                     }
                 }
-            )
+            }
         }
 
         // Delete Thread Dialog
@@ -923,6 +891,26 @@ fun ChatScreen(
                 onDismiss = { callNumberTarget = null }
             )
         }
+    }
+}
+
+@Composable
+private fun MessageAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 10.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = tint)
     }
 }
 

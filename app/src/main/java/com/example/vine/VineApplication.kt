@@ -8,5 +8,6 @@ class VineApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         VineHost.onAppCreate(this)
+        com.example.telecom.OngoingCallNotifier.start(this)
     }
 }

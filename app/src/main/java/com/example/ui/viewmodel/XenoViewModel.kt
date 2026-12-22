@@ -329,28 +329,8 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
                     activeCallState = null
                 ) }
             }
-            if (number.isNotBlank()) {
-                val now = System.currentTimeMillis()
-                val alreadyLoggedRecently = recentInMemoryCalls.any {
-                    it.number == number && Math.abs(now - it.date) < 5_000L
-                }
-                if (!alreadyLoggedRecently) {
-                    val newEntry = CallLogEntry(
-                        id = now,
-                        number = number,
-                        cachedName = name,
-                        type = CallType.MISSED,
-                        date = now,
-                        durationSeconds = 0L,
-                        photoUri = null
-                    )
-                    recentInMemoryCalls.add(0, newEntry)
-                    viewModelScope.launch {
-                        callLogRepo.insertCallLog(number, name, 0L, CallType.MISSED)
-                        triggerPostCallHistorySync()
-                    }
-                }
-            }
+            // Android Telecom writes the call log entry itself; only refresh the list
+            triggerPostCallHistorySync()
         }
 
         com.example.telecom.XenoNotificationActionReceiver.onMarkSmsReadFromNotificationListener = { threadId, senderNumber ->
@@ -988,7 +968,9 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
             title = "New Tab",
             url = url
         )
-        val updatedTabs = _uiState.value.browserTabs + newTab
+        // Never pile up empty tabs: a new blank tab replaces any older blank one
+        val existing = _uiState.value.browserTabs
+        val updatedTabs = (if (url == "xeno://newtab") existing.filterNot { it.url == url } else existing) + newTab
         _uiState.update { it.copy(
             browserTabs = updatedTabs,
             activeBrowserTabId = newTab.id,
@@ -1011,7 +993,8 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
         val currentTabs = _uiState.value.browserTabs
         val filtered = currentTabs.filter { it.id != tabId }
         if (filtered.isEmpty()) {
-            // If closed last tab, make a fresh new tab
+            // Closed the last tab: drop it first, then start a fresh one
+            _uiState.update { it.copy(browserTabs = emptyList()) }
             openNewBrowserTab()
         } else {
             val nextActiveId = if (_uiState.value.activeBrowserTabId == tabId) {
@@ -1578,37 +1561,10 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun endActiveCall(durationSeconds: Long = 0L) {
-        val helperDuration = OngoingCallHelper.endCall(getApplication())
-        val call = _uiState.value.activeCallState
+        OngoingCallHelper.endCall(getApplication())
         _uiState.update { it.copy(activeCallState = null) }
-        if (call != null) {
-            val now = System.currentTimeMillis()
-            val actualDuration = when {
-                durationSeconds > 0L -> durationSeconds
-                helperDuration > 0L -> helperDuration
-                else -> 0L
-            }
-            val callType = if (call.isIncoming) CallType.INCOMING else CallType.OUTGOING
-            val newEntry = CallLogEntry(
-                id = now,
-                number = call.phoneNumber,
-                cachedName = call.contactName,
-                type = callType,
-                date = now,
-                durationSeconds = actualDuration,
-                photoUri = null
-            )
-            recentInMemoryCalls.add(0, newEntry)
-            _uiState.update { it.copy(
-                callLogs = listOf(newEntry) + it.callLogs
-            ) }
-            viewModelScope.launch {
-                callLogRepo.insertCallLog(call.phoneNumber, call.contactName, actualDuration, callType)
-                triggerPostCallHistorySync()
-            }
-        } else {
-            triggerPostCallHistorySync()
-        }
+        // Android Telecom writes the call log entry itself; inserting here would log the call twice
+        triggerPostCallHistorySync()
     }
 
     fun isUssdCode(number: String): Boolean {
@@ -1623,17 +1579,9 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val clean = number.trim()
         if (clean.isBlank()) return
-        val isPriority = com.example.telecom.PriorityContactManager.isPriorityNumber(clean, getApplication())
-        if (isPriority) {
-            com.example.telecom.PriorityContactManager.enforceOutgoingPriorityBypass(getApplication())
-        }
         val resolvedName = name?.takeIf { it.isNotBlank() }
             ?: XenoNotificationHelper.resolveContactNameQuick(getApplication(), clean)
-        val effectiveSim = simCard ?: if (isPriority) {
-            TelecomHelper.getPreferredSimForPriorityCall(getApplication())
-        } else {
-            null
-        }
+        val effectiveSim = simCard
 
         // USSD code dialing should never bring up in-app call screen; executed directly via Android telephony
         if (isUssdCode(clean)) {
@@ -1857,38 +1805,11 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun declineActiveCall() {
         OngoingCallHelper.declineIncomingCall(getApplication())
-        val call = _uiState.value.activeCallState
         _uiState.update { it.copy(
             activeCallState = null,
             incomingCallPopup = null
         ) }
-        if (call != null) {
-            val now = System.currentTimeMillis()
-            val newEntry = CallLogEntry(
-                id = now,
-                number = call.phoneNumber,
-                cachedName = call.contactName,
-                type = CallType.MISSED,
-                date = now,
-                durationSeconds = 0L,
-                photoUri = null
-            )
-            recentInMemoryCalls.add(0, newEntry)
-            val isOnCallsTab = _uiState.value.currentTab == XenoTab.CALLS
-            if (isOnCallsTab) {
-                callPrefs.edit().putLong("last_seen_calls_ts", now).apply()
-            }
-            _uiState.update { it.copy(
-                callLogs = listOf(newEntry) + it.callLogs,
-                unseenMissedCallsCount = if (isOnCallsTab) 0 else it.unseenMissedCallsCount + 1
-            ) }
-            viewModelScope.launch {
-                callLogRepo.insertCallLog(call.phoneNumber, call.contactName, 0L, CallType.MISSED)
-                triggerPostCallHistorySync()
-            }
-        } else {
-            triggerPostCallHistorySync()
-        }
+        triggerPostCallHistorySync()
     }
 
     fun dismissSmsPopup() {
@@ -1962,30 +1883,8 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
             incomingCallPopup = null,
             activeCallState = null
         ) }
-        val now = System.currentTimeMillis()
-        val newEntry = CallLogEntry(
-            id = now,
-            number = popup.callerNumber,
-            cachedName = popup.callerName,
-            type = CallType.MISSED,
-            date = now,
-            durationSeconds = 0L,
-            photoUri = null
-        )
-        recentInMemoryCalls.add(0, newEntry)
-        val isOnCallsTab = _uiState.value.currentTab == XenoTab.CALLS
-        if (isOnCallsTab) {
-            callPrefs.edit().putLong("last_seen_calls_ts", now).apply()
-        }
-        _uiState.update { it.copy(
-            callLogs = listOf(newEntry) + it.callLogs,
-            unseenMissedCallsCount = if (isOnCallsTab) 0 else it.unseenMissedCallsCount + 1,
-            userNotice = "Call declined"
-        ) }
-        viewModelScope.launch {
-            callLogRepo.insertCallLog(popup.callerNumber, popup.callerName, 0L, CallType.MISSED)
-            triggerPostCallHistorySync()
-        }
+        _uiState.update { it.copy(userNotice = "Call declined") }
+        triggerPostCallHistorySync()
     }
 
     fun simulateIncomingSms(
@@ -1993,9 +1892,9 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
         senderName: String? = null,
         body: String? = null
     ) {
-        val number = senderNumber ?: "+1 (555) 019-2834"
-        val name = senderName ?: "Sarah Connor"
-        val messageText = body ?: "Hey! Are you still free for that quick call?"
+        val number = senderNumber ?: "XenoEnv"
+        val name = senderName ?: "XenoEnv test"
+        val messageText = body ?: "This is a test alert."
         val threadId = number.hashCode().toLong()
 
         XenoNotificationHelper.showSmsNotification(
@@ -2018,41 +1917,6 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
                     body = messageText
                 )
             ) }
-        }
-    }
-
-    fun simulateIncomingCall(
-        callerNumber: String? = null,
-        callerName: String? = null
-    ) {
-        val number = callerNumber ?: "+254712901245"
-        val name = callerName
-            ?: XenoNotificationHelper.resolveContactNameQuick(getApplication(), number)
-        val isScreenOff = OngoingCallHelper.isScreenOffOrLocked(getApplication())
-
-        val popup = OngoingCallHelper.handleIncomingCallEvent(
-            context = getApplication(),
-            phoneNumber = number,
-            contactName = name,
-            showPopup = !isScreenOff,
-            forceScreenOffState = isScreenOff
-        )
-
-        if (isScreenOff) {
-            _uiState.update { it.copy(
-                incomingCallPopup = null,
-                activeCallState = ActiveCallState(
-                    phoneNumber = number,
-                    contactName = name,
-                    isIncoming = true
-                )
-            ) }
-        } else {
-            _uiState.update { it.copy(
-                incomingCallPopup = popup,
-                activeCallState = null
-            ) }
-
         }
     }
 

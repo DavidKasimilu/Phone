@@ -541,11 +541,6 @@ object XenoNotificationHelper {
 
         createNotificationChannels(context)
 
-        val isPriority = PriorityContactManager.isPriorityNumber(senderNumber, context)
-        if (isPriority) {
-            PriorityContactManager.enforceIncomingPriorityBypass(context, isCall = false)
-        }
-
         // Saved contact name first (accurate), then the sender text (e.g. "MPESA"), then the number
         val resolvedName = resolveContactNameQuick(context, senderNumber)
             ?: senderName.takeIf { it.isNotBlank() && !PriorityContactManager.isSyntheticPriorityName(it) }
@@ -609,7 +604,6 @@ object XenoNotificationHelper {
 
         val targetChannel = when {
             appInFront -> CHANNEL_SMS_SILENT_ID
-            isPriority -> CHANNEL_PRIORITY_SMS_ID
             else -> CHANNEL_SMS_ID
         }
         // Messaging layout (like Google Messages): sender avatar, sender name, full message text
@@ -629,7 +623,7 @@ object XenoNotificationHelper {
             .setContentText(body)
             .setStyle(messagingStyle)
             .setSubText("Messages")
-            .setCategory(if (isPriority) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_MESSAGE)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setShowWhen(true)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
@@ -661,9 +655,9 @@ object XenoNotificationHelper {
                 .setOnlyAlertOnce(true)
         } else {
             builder.setPriority(NotificationCompat.PRIORITY_MAX)
-                .setOnlyAlertOnce(!isPriority)
+                .setOnlyAlertOnce(true)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
-                .setVibrate(if (isPriority) longArrayOf(0, 350, 120, 350, 120, 500) else longArrayOf(0, 220, 120, 220))
+                .setVibrate(longArrayOf(0, 220, 120, 220))
         }
         val notification = builder.build()
 
@@ -698,7 +692,6 @@ object XenoNotificationHelper {
 
         createNotificationChannels(context)
 
-        val isPriority = PriorityContactManager.isPriorityNumber(callerNumber, context)
         val isSaved = !callerName.isNullOrBlank() && !PriorityContactManager.isSyntheticPriorityName(callerName) && callerName != callerNumber
         val resolvedName = if (isSaved) {
             callerName
@@ -807,7 +800,6 @@ object XenoNotificationHelper {
         // notification stays in the drawer (silent, low importance) so no second popup appears.
         val targetChannel = when {
             suppressHeadsUp -> CHANNEL_CALL_SILENT_ID
-            isPriority -> CHANNEL_PRIORITY_CALL_ID
             else -> CHANNEL_CALL_ID
         }
 
@@ -892,9 +884,9 @@ object XenoNotificationHelper {
         val notificationId = (normalizePhoneKey(callerNumber).hashCode() and 0x7FFFFFFF).coerceAtLeast(5001)
 
         val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("open_tab", "CALLS")
-            putExtra("incoming_number", callerNumber)
+            putExtra("missed_number", callerNumber)
             putExtra("caller_name", resolvedName)
         }
 

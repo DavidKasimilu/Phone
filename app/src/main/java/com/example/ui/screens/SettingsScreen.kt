@@ -126,10 +126,7 @@ fun SettingsScreen(
     val hasAllFiles = remember(tick) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager() else true
     }
-    val hasDnd = remember(tick) { PriorityContactManager.isDndBypassAccessGranted(context) }
     val hasBattery = remember(tick) { PriorityContactManager.isBatteryOptimizationIgnored(context) }
-    val priorityNumbers = remember(tick) { PriorityContactManager.getAllPriorityNumbers(context) }
-    var showPriorityList by remember { mutableStateOf(false) }
 
     fun launchSystem(intent: Intent) {
         try {
@@ -267,33 +264,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsGroup("Priority contacts") {
-            ActionRow(
-                icon = Icons.Filled.Star,
-                title = "VIP numbers",
-                subtitle = "${priorityNumbers.size} numbers always get through",
-                onClick = { showPriorityList = !showPriorityList }
-            )
-            if (showPriorityList) {
-                priorityNumbers.forEach { num ->
-                    val name = remember(num) { XenoNotificationHelper.resolveContactNameQuick(context, num) }
-                    Text(
-                        text = if (name != null && name != num) "$name  ·  $num" else num,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 56.dp, end = 16.dp, bottom = 8.dp)
-                    )
-                }
-            }
-            SettingsDivider()
-            ToggleRow(
-                icon = Icons.Filled.DoNotDisturbOn,
-                title = "Override Do Not Disturb",
-                subtitle = if (hasDnd) "VIP calls ring in silent mode" else "Let VIP calls ring in silent mode",
-                checked = hasDnd,
-                tag = "grant_dnd_bypass_btn"
-            ) { launchSystem(PriorityContactManager.createDndPolicyAccessIntent(context)) }
-            SettingsDivider()
+        SettingsGroup("Background") {
             ToggleRow(
                 icon = Icons.Filled.BatteryChargingFull,
                 title = "Unrestricted battery",

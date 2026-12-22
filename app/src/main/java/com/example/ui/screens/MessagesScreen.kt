@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.animation.animateContentSize
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -1011,7 +1012,8 @@ fun NotificationCard(
             null
         }
     }
-    var expanded by remember(notification.key) { mutableStateOf(false) }
+    // Picture notifications open expanded, like the system shade
+    var expanded by remember(notification.key) { mutableStateOf(notification.picture != null) }
     var replyingTo by remember(notification.key) { mutableStateOf<Int?>(null) }
     var replyText by remember(notification.key) { mutableStateOf("") }
 
@@ -1078,6 +1080,14 @@ fun NotificationCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                notification.largeIcon?.takeIf { !expanded || notification.picture != null }?.let { icon ->
+                    androidx.compose.foundation.Image(
+                        bitmap = icon.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.padding(top = 4.dp).size(44.dp).clip(RoundedCornerShape(10.dp))
+                    )
+                }
                 if (notification.isExpandable) {
                     IconButton(
                         onClick = { expanded = !expanded },
@@ -1124,6 +1134,20 @@ fun NotificationCard(
                         color = colors.onSurfaceVariant,
                         maxLines = if (expanded) Int.MAX_VALUE else 2,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                val picture = notification.picture
+                if (expanded && picture != null) {
+                    Spacer(Modifier.height(10.dp))
+                    androidx.compose.foundation.Image(
+                        bitmap = picture.asImageBitmap(),
+                        contentDescription = "Notification picture",
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio((picture.width.toFloat() / picture.height).coerceIn(1.6f, 2.4f))
+                            .clip(RoundedCornerShape(14.dp))
                     )
                 }
 

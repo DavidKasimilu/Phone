@@ -41,6 +41,10 @@ class XenoNotificationActionReceiver : BroadcastReceiver() {
                 }
             }
 
+            ACTION_END_ONGOING_CALL -> {
+                OngoingCallHelper.endCall(context)
+            }
+
             ACTION_MARK_SMS_READ -> {
                 val threadId = intent.getLongExtra(EXTRA_THREAD_ID, -1L)
                 val senderNumber = intent.getStringExtra(EXTRA_NUMBER) ?: ""
@@ -91,6 +95,7 @@ class XenoNotificationActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_ANSWER_CALL = "com.example.telecom.ACTION_ANSWER_CALL"
         const val ACTION_DECLINE_CALL = "com.example.telecom.ACTION_DECLINE_CALL"
+        const val ACTION_END_ONGOING_CALL = "com.example.telecom.ACTION_END_ONGOING_CALL"
         const val ACTION_MARK_SMS_READ = "com.example.telecom.ACTION_MARK_SMS_READ"
         const val ACTION_REPLY_SMS = "com.example.telecom.ACTION_REPLY_SMS"
         const val ACTION_CALLBACK_MISSED = "com.example.telecom.ACTION_CALLBACK_MISSED"

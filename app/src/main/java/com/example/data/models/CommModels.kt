@@ -241,7 +241,8 @@ data class ContactItem(
     val displayName: String,
     val primaryNumber: String,
     val allNumbers: List<String> = emptyList(),
-    val photoUri: String? = null
+    val photoUri: String? = null,
+    val isFavorite: Boolean = false
 ) {
     val initials: String
         get() {

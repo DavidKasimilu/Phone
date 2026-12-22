@@ -97,7 +97,6 @@ import com.example.data.models.CallLogEntry
 import com.example.data.models.CallLogGroup
 import com.example.data.models.CallType
 import com.example.data.models.groupConsecutiveCalls
-import com.example.telecom.PriorityContactManager
 import com.example.telecom.SimCardInfo
 import com.example.telecom.TelecomHelper
 import com.example.ui.components.SimSelectionDialog
@@ -130,7 +129,8 @@ fun CallsScreen(
     onSpeedBoost: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    favorites: List<com.example.data.models.ContactItem> = emptyList()
 ) {
     val context = LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
@@ -182,11 +182,6 @@ fun CallsScreen(
             onStartCallWithSim(clean, name, sims.firstOrNull())
             return
         }
-        if (PriorityContactManager.isPriorityNumber(clean, context)) {
-            val preferredSim = TelecomHelper.getPreferredSimForPriorityCall(context)
-            onStartCallWithSim(clean, name, preferredSim)
-            return
-        }
         val sims = TelecomHelper.getAvailableSimCards(context)
         if (sims.size > 1 && callNumberTarget == null) {
             availableSims = sims
@@ -197,15 +192,14 @@ fun CallsScreen(
         onStartCallWithSim(clean, name, sims.firstOrNull())
     }
 
-    // Favorites derived from recent call logs (empty if none)
-    val defaultFavorites = remember(callLogs) {
-        val uniqueFromLogs = callLogs.map { it.displayName to it.number }.distinctBy { it.second }.take(6)
+    // Favourites are the contacts starred on the phone
+    val defaultFavorites = remember(favorites) {
         val palette = listOf(
             Color(0xFFE65100), Color(0xFF2E7D32), Color(0xFF1B5E20),
             Color(0xFF00838F), Color(0xFFC2185B), Color(0xFF512DA8)
         )
-        uniqueFromLogs.mapIndexed { i, (name, num) ->
-            FavoriteContact("fav_$i", name, num, palette[i % palette.size], "SIM")
+        favorites.mapIndexed { i, c ->
+            FavoriteContact("fav_${c.id}", c.displayName, c.primaryNumber, palette[i % palette.size])
         }
     }
 

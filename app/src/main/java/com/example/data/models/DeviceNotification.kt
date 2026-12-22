@@ -31,11 +31,14 @@ data class DeviceNotification(
     val progressMax: Int = 0,
     val progressIndeterminate: Boolean = false,
     val isOngoing: Boolean = false,
-    val canOpen: Boolean = false
+    val canOpen: Boolean = false,
+    /** Big picture (e.g. a video thumbnail) and the round/square icon on the right. */
+    val picture: android.graphics.Bitmap? = null,
+    val largeIcon: android.graphics.Bitmap? = null
 ) {
     /** Can be expanded to show more (full text, lines or buttons). */
     val isExpandable: Boolean
-        get() = bigText != null || lines.isNotEmpty() || actions.isNotEmpty() || text.length > 90
+        get() = bigText != null || lines.isNotEmpty() || actions.isNotEmpty() || picture != null || text.length > 90
 
     /** Alarms, timers, reminders and calls need their buttons visible without expanding. */
     val showsActionsInline: Boolean

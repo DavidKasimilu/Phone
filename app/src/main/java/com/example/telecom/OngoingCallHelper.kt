@@ -610,7 +610,6 @@ object OngoingCallHelper {
 
             Call.STATE_ACTIVE -> {
                 // Call is now connected! Dismiss any incoming popup and open full-screen call screen with timer at 00:00
-                PriorityContactManager.stopPriorityAlertSound()
                 _incomingPopupFlow.value = null
                 val now = System.currentTimeMillis()
                 val telecomConnectMs = call?.details?.connectTimeMillis?.takeIf { it > 0L && (now - it) in 0..3600_000L }
@@ -644,7 +643,6 @@ object OngoingCallHelper {
 
             Call.STATE_DISCONNECTED, Call.STATE_DISCONNECTING -> {
                 releaseProximitySensor()
-                PriorityContactManager.stopPriorityAlertSound()
                 releaseIncomingWakeLock()
                 _incomingPopupFlow.value = null
                 val finalDuration = getCurrentDurationSeconds()
@@ -790,7 +788,6 @@ object OngoingCallHelper {
     }
 
     fun silenceIncomingRinger(context: Context) {
-        PriorityContactManager.stopPriorityAlertSound()
         try {
             val telecomManager = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
             telecomManager?.silenceRinger()

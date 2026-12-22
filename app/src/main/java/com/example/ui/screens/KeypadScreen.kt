@@ -86,7 +86,9 @@ fun KeypadScreen(
     onStartSms: (String, String?) -> Unit,
     onStartCall: (String, String?) -> Unit,
     onStartCallWithSim: (String, String?, SimCardInfo?) -> Unit = { num, name, _ -> onStartCall(num, name) },
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    lastDialedNumber: String? = null,
+    onFillNumber: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("xeno_telecom_prefs", Context.MODE_PRIVATE) }
@@ -258,7 +260,7 @@ fun KeypadScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(64.dp),
+                        .height(52.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -275,24 +277,25 @@ fun KeypadScreen(
                             .testTag("dialpad_digits_display")
                     )
 
-                    run {
-                        IconButton(
-                            onClick = {
-                                if (digits.isNotEmpty()) {
-                                    triggerVibration()
-                                    onBackspace()
-                                }
-                            },
+                    if (digits.isNotEmpty()) {
+                        // Tap deletes one digit, long press clears everything
+                        Box(
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .size(44.dp)
-                                .testTag("dialpad_backspace")
+                                .clip(RoundedCornerShape(22.dp))
+                                .combinedClickable(
+                                    onClick = { triggerVibration(); onBackspace() },
+                                    onLongClick = { triggerVibration(); onClear() }
+                                )
+                                .testTag("dialpad_backspace"),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Backspace,
                                 contentDescription = "Delete",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
@@ -303,7 +306,7 @@ fun KeypadScreen(
                 // 3x4 Dialpad Grid of Oval / Rounded Buttons
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     for (row in 0..3) {
                         Row(
@@ -340,17 +343,16 @@ fun KeypadScreen(
                 Surface(
                     modifier = Modifier
                         .width(94.dp)
-                        .height(55.dp)
+                        .height(50.dp)
                         .clip(RoundedCornerShape(28.dp))
                         .clickable {
-                            if (digits.isNotBlank()) {
-                                triggerVibration()
-                                initiateCall(digits)
-                            }
+                            triggerVibration()
+                            if (digits.isNotBlank()) initiateCall(digits)
+                            else lastDialedNumber?.let(onFillNumber) // redial: first tap fills it in
                         }
                         .testTag("dialpad_call_button"),
                     shape = RoundedCornerShape(28.dp),
-                    color = if (digits.isNotBlank()) Color(0xFF5BB974) else Color(0xFF5BB974).copy(alpha = 0.5f)
+                    color = Color(0xFF5BB974)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxSize(),
@@ -409,14 +411,14 @@ private fun DialpadPillButton(
 ) {
     Surface(
         modifier = modifier
-            .height(63.dp)
-            .clip(RoundedCornerShape(32.dp))
+            .height(52.dp)
+            .clip(RoundedCornerShape(26.dp))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
             .testTag("dialpad_key_${key.digit}"),
-        shape = RoundedCornerShape(32.dp),
+        shape = RoundedCornerShape(26.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest
     ) {
         Column(
@@ -426,10 +428,10 @@ private fun DialpadPillButton(
         ) {
             Text(
                 text = key.digit.toString(),
-                fontSize = 32.sp,
+                fontSize = 26.sp,
                 fontWeight = FontWeight.Normal,
                 color = MaterialTheme.colorScheme.onSurface,
-                lineHeight = 34.sp
+                lineHeight = 28.sp
             )
             if (key.hasVoicemail) {
                 Icon(

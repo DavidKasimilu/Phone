@@ -300,36 +300,6 @@ fun QuickTogglesPanel(
         }
     }
 
-    // 4. Bluetooth State
-    var isBluetoothOn by remember {
-        try {
-            val adapter = BluetoothAdapter.getDefaultAdapter()
-            mutableStateOf(adapter?.isEnabled ?: false)
-        } catch (_: Exception) {
-            mutableStateOf(false)
-        }
-    }
-
-    var showBluetoothDialog by remember { mutableStateOf(false) }
-    if (showBluetoothDialog) {
-        BluetoothDialog(onDismiss = {
-            showBluetoothDialog = false
-            try {
-                isBluetoothOn = BluetoothAdapter.getDefaultAdapter()?.isEnabled ?: isBluetoothOn
-            } catch (_: Exception) {}
-        })
-    }
-
-    fun openBluetoothSettings() {
-        val intent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        try {
-            context.startActivity(intent)
-        } catch (_: Exception) {}
-    }
-
-    // 5. SIM Toolkit Launch
     fun openSimToolkit() {
         val pm = context.packageManager
         val intent = pm.getLaunchIntentForPackage("com.android.stk")
@@ -408,8 +378,6 @@ fun QuickTogglesPanel(
     }
 
     // 7. Extra tiles: Do Not Disturb, Airplane mode, Hotspot, expand state
-    var isDndOn by remember { mutableStateOf(readDndOn(context)) }
-    var isAirplaneOn by remember { mutableStateOf(readAirplaneOn(context)) }
     var isHotspotOn by remember { mutableStateOf(readHotspotOn(context)) }
     var internetSubtitle by remember { mutableStateOf(readInternetLabel(context)) }
     val tilesExpanded = expanded
@@ -418,42 +386,11 @@ fun QuickTogglesPanel(
     LaunchedEffect(Unit) {
         while (true) {
             delay(1500L)
-            isDndOn = readDndOn(context)
-            isAirplaneOn = readAirplaneOn(context)
             isHotspotOn = readHotspotOn(context)
             internetSubtitle = readInternetLabel(context)
             val wifiMgr = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
             isWifiEnabled = wifiMgr?.isWifiEnabled ?: isWifiEnabled
-            try {
-                isBluetoothOn = BluetoothAdapter.getDefaultAdapter()?.isEnabled ?: isBluetoothOn
-            } catch (_: Exception) {}
         }
-    }
-
-    fun toggleDnd() {
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        if (nm == null) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !nm.isNotificationPolicyAccessGranted) {
-            try {
-                context.startActivity(
-                    Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            } catch (_: Exception) {}
-            return
-        }
-        try {
-            nm.setInterruptionFilter(
-                if (isDndOn) NotificationManager.INTERRUPTION_FILTER_ALL
-                else NotificationManager.INTERRUPTION_FILTER_PRIORITY
-            )
-            isDndOn = !isDndOn
-        } catch (_: Exception) {}
-    }
-
-    fun openAirplaneSettings() {
-        try {
-            context.startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: Exception) {}
     }
 
     fun openHotspotSettings() {
@@ -523,79 +460,23 @@ fun QuickTogglesPanel(
                 modifier = Modifier.weight(1f)
             )
             ShadeTile(
-                icon = if (isBluetoothOn) Icons.Filled.Bluetooth else Icons.Filled.BluetoothDisabled,
-                title = "Bluetooth",
-                subtitle = if (isBluetoothOn) "On" else "Off",
-                active = isBluetoothOn,
-                onClick = { showBluetoothDialog = true },
-                testTag = "toggle_bluetooth",
+                icon = Icons.Filled.WifiTethering,
+                title = "Hotspot",
+                subtitle = if (isHotspotOn) "On" else "Off",
+                active = isHotspotOn,
+                onClick = { openHotspotSettings() },
+                testTag = "toggle_hotspot",
                 modifier = Modifier.weight(1f)
             )
         }
 
-        // Remaining tiles: Screenshot, DND, Airplane mode, Hotspot
-        AnimatedVisibility(visible = tilesExpanded) {
-            Column {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ShadeTile(
-                        icon = Icons.Filled.ContentCut,
-                        title = "Screenshot",
-                        subtitle = "Tap to capture",
-                        active = false,
-                        onClick = { takeAppScreenshot(activity) },
-                        testTag = "toggle_screenshot",
-                        modifier = Modifier.weight(1f)
-                    )
-                    ShadeTile(
-                        icon = Icons.Filled.DoNotDisturbOn,
-                        title = "Do Not Disturb",
-                        subtitle = if (isDndOn) "On" else "Off",
-                        active = isDndOn,
-                        onClick = { toggleDnd() },
-                        testTag = "toggle_dnd",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ShadeTile(
-                        icon = Icons.Filled.AirplanemodeActive,
-                        title = "Airplane mode",
-                        subtitle = if (isAirplaneOn) "On" else "Off",
-                        active = isAirplaneOn,
-                        onClick = { openAirplaneSettings() },
-                        testTag = "toggle_airplane",
-                        modifier = Modifier.weight(1f)
-                    )
-                    ShadeTile(
-                        icon = Icons.Filled.WifiTethering,
-                        title = "Hotspot",
-                        subtitle = if (isHotspotOn) "On" else "Off",
-                        active = isHotspotOn,
-                        onClick = { openHotspotSettings() },
-                        testTag = "toggle_hotspot",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = if (tilesExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                contentDescription = if (tilesExpanded) "Show fewer tiles" else "Show more tiles",
+                contentDescription = if (tilesExpanded) "Show less" else "Show more",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .size(36.dp)
@@ -717,20 +598,6 @@ private fun ShadeTile(
     }
 }
 
-private fun readDndOn(context: Context): Boolean = try {
-    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-    val f = nm?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_ALL
-    f != NotificationManager.INTERRUPTION_FILTER_ALL && f != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
-} catch (_: Exception) {
-    false
-}
-
-private fun readAirplaneOn(context: Context): Boolean = try {
-    Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
-} catch (_: Exception) {
-    false
-}
-
 private fun readHotspotOn(context: Context): Boolean = try {
     val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
     val m = wm.javaClass.getDeclaredMethod("isWifiApEnabled")
@@ -750,61 +617,4 @@ private fun readInternetLabel(context: Context): String = try {
     }
 } catch (_: Exception) {
     "Off"
-}
-
-/** Captures this app's window and saves it to Pictures/Screenshots (shows up in the Gallery). */
-private fun takeAppScreenshot(activity: Activity?) {
-    val act = activity ?: return
-    val view = act.window.decorView
-    if (view.width <= 0 || view.height <= 0) return
-    val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        try {
-            PixelCopy.request(act.window, bmp, { result ->
-                if (result == PixelCopy.SUCCESS) {
-                    saveScreenshotBitmap(act, bmp)
-                } else {
-                    Toast.makeText(act, "Couldn't capture the screen", Toast.LENGTH_SHORT).show()
-                }
-            }, Handler(Looper.getMainLooper()))
-        } catch (_: Exception) {
-            Toast.makeText(act, "Couldn't capture the screen", Toast.LENGTH_SHORT).show()
-        }
-    } else {
-        try {
-            view.draw(Canvas(bmp))
-            saveScreenshotBitmap(act, bmp)
-        } catch (_: Exception) {
-            Toast.makeText(act, "Couldn't capture the screen", Toast.LENGTH_SHORT).show()
-        }
-    }
-}
-
-private fun saveScreenshotBitmap(context: Context, bmp: Bitmap) {
-    try {
-        val name = "Screenshot_" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".png"
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, name)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Screenshots")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-        }
-        val resolver = context.contentResolver
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-        if (uri == null) {
-            Toast.makeText(context, "Couldn't save the screenshot", Toast.LENGTH_SHORT).show()
-            return
-        }
-        resolver.openOutputStream(uri)?.use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            values.clear()
-            values.put(MediaStore.Images.Media.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
-        }
-        Toast.makeText(context, "Screenshot saved", Toast.LENGTH_SHORT).show()
-    } catch (_: Exception) {
-        Toast.makeText(context, "Couldn't save the screenshot", Toast.LENGTH_SHORT).show()
-    }
 }

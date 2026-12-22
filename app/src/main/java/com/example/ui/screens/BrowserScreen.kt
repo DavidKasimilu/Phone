@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.combinedClickable
 import com.example.data.BrowserShortcut
 import com.example.data.BrowserShortcuts
@@ -155,7 +157,30 @@ object BrowserWebViewPool {
     internal fun appliedDesktop(tabId: String): Boolean? = desktop[tabId]
     internal fun setAppliedDesktop(tabId: String, value: Boolean) { desktop[tabId] = value }
 
+    private val thumbnails = mutableMapOf<String, Bitmap>()
+
+    internal fun thumbnail(tabId: String): Bitmap? = thumbnails[tabId]
+    internal fun favicon(tabId: String): Bitmap? = pool[tabId]?.favicon
+
+    /** A small picture of the page as it looks now, for the tab grid. */
+    internal fun snapshot(tabId: String) {
+        val wv = pool[tabId] ?: return
+        if (wv.width <= 0 || wv.height <= 0) return
+        try {
+            val scale = 0.3f
+            val bitmap = Bitmap.createBitmap((wv.width * scale).toInt(), (wv.height * scale).toInt(), Bitmap.Config.RGB_565)
+            val canvas = android.graphics.Canvas(bitmap)
+            canvas.drawColor(android.graphics.Color.WHITE)
+            canvas.scale(scale, scale)
+            canvas.translate(-wv.scrollX.toFloat(), -wv.scrollY.toFloat())
+            wv.draw(canvas)
+            thumbnails[tabId] = bitmap
+        } catch (_: Throwable) {
+        }
+    }
+
     fun remove(tabId: String) {
+        thumbnails.remove(tabId)
         ready.remove(tabId)
         desktop.remove(tabId)
         withContent.remove(tabId)
@@ -394,7 +419,17 @@ fun BrowserScreen(
                 Column {
                     BrowserBar(
                         url = liveUrl,
-                        tabCount = tabs.size,
+                        tabCount = tabs.count { !isNewTabUrl(it.url) },
+                        signedIn = googleSignedIn,
+                        profileName = googleName,
+                        onProfileClick = {
+                            if (googleSignedIn) {
+                                showProfile = true
+                            } else {
+                                liveUrl = GoogleAccount.SIGN_IN_URL
+                                latestOnUrl(GoogleAccount.SIGN_IN_URL, "Sign in")
+                            }
+                        },
                         editing = editing,
                         isDesktop = activeTab.isDesktopMode,
                         downloadsActive = activeTransfers.size,
@@ -415,7 +450,10 @@ fun BrowserScreen(
                                 webView?.loadUrl(target)
                             }
                         },
-                        onOpenTabs = { onSetShowTabSwitcher(true) },
+                        onOpenTabs = {
+                            BrowserWebViewPool.snapshot(tabId)
+                            onSetShowTabSwitcher(true)
+                        },
                         onMenuToggle = { menuOpen = it },
                         onNewTab = { onOpenNewTab(NEW_TAB_URL) },
                         onForward = { webView?.goForward() },
@@ -474,7 +512,7 @@ fun BrowserScreen(
                 }
             }
 
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 if (isNewTabUrl(activeTab.url)) {
                     BrowserStartPage(
                         shortcuts = shortcuts,
@@ -483,16 +521,6 @@ fun BrowserScreen(
                             true
                         },
                         onRemoveShortcut = { id -> shortcuts = BrowserShortcuts.remove(context, id) },
-                        signedIn = googleSignedIn,
-                        profileName = googleName,
-                        onProfileClick = {
-                            if (googleSignedIn) {
-                                showProfile = true
-                            } else {
-                                liveUrl = GoogleAccount.SIGN_IN_URL
-                                latestOnUrl(GoogleAccount.SIGN_IN_URL, "Sign in")
-                            }
-                        },
                         onGo = { typed ->
                             val target = normalizeBrowserInput(typed)
                             if (!isNewTabUrl(target)) {
@@ -504,7 +532,7 @@ fun BrowserScreen(
                 } else {
                     key(tabId, rebuildNonce) {
                         AndroidView(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().clipToBounds(),
                             factory = { ctx ->
                                 val wv = BrowserWebViewPool.getOrCreate(tabId, ctx)
                                 (wv.parent as? ViewGroup)?.removeView(wv)
@@ -1009,7 +1037,10 @@ private fun BrowserBar(
     homeMode: Boolean,
     canAddShortcut: Boolean,
     shortcutSaved: Boolean,
-    onAddShortcut: () -> Unit
+    onAddShortcut: () -> Unit,
+    signedIn: Boolean,
+    profileName: String?,
+    onProfileClick: () -> Unit
 ) {
     var field by remember { mutableStateOf(TextFieldValue("")) }
     val focus = remember { FocusRequester() }
@@ -1033,7 +1064,27 @@ private fun BrowserBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (homeMode) {
-            // Home screen: no address bar, just a quick new-tab button, the tab count and the menu
+            // Home screen: profile on the far left, then new tab, tab count and menu
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(if (signedIn) Color(0xFF1A73E8) else MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(onClick = onProfileClick)
+                    .testTag("browser_profile_circle"),
+                contentAlignment = Alignment.Center
+            ) {
+                val initial = profileName?.trim()?.firstOrNull()?.uppercaseChar()
+                if (signedIn && initial != null) {
+                    Text(initial.toString(), color = Color.White, style = MaterialTheme.typography.bodyLarge)
+                } else {
+                    Icon(
+                        Icons.Filled.Person,
+                        contentDescription = "Sign in to Google",
+                        tint = if (signedIn) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onNewTab) {
                 Icon(Icons.Filled.Add, "New tab", tint = MaterialTheme.colorScheme.onSurface)
@@ -1167,9 +1218,6 @@ private fun BrowserBar(
 @Composable
 private fun BrowserStartPage(
     shortcuts: List<BrowserShortcut>,
-    signedIn: Boolean,
-    profileName: String?,
-    onProfileClick: () -> Unit,
     onAddShortcut: (title: String, url: String) -> Boolean,
     onRemoveShortcut: (String) -> Unit,
     onGo: (String) -> Unit
@@ -1281,30 +1329,6 @@ private fun BrowserStartPage(
             }
         }
 
-        // Profile circle: tap to sign in to Google, or to see / leave the signed-in account
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(top = 6.dp, start = 16.dp)
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(if (signedIn) Color(0xFF1A73E8) else MaterialTheme.colorScheme.surfaceContainerHigh)
-                .clickable(onClick = onProfileClick)
-                .testTag("browser_profile_circle"),
-            contentAlignment = Alignment.Center
-        ) {
-            val initial = profileName?.trim()?.firstOrNull()?.uppercaseChar()
-            if (signedIn && initial != null) {
-                Text(initial.toString(), color = Color(0xFFFFFFFF), style = MaterialTheme.typography.bodyLarge)
-            } else {
-                Icon(
-                    Icons.Filled.Person,
-                    contentDescription = if (signedIn) "Google account" else "Sign in to Google",
-                    tint = if (signedIn) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-        }
     }
 
     if (showAdd) {
@@ -1376,59 +1400,144 @@ private fun TabSwitcher(
     onNewTab: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var query by remember { mutableStateOf("") }
+    var compact by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    val open = tabs.filter { !isNewTabUrl(it.url) }
+    val shown = open.filter { it.title.contains(query, true) || it.url.contains(query, true) }
+    val colors = MaterialTheme.colorScheme
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .background(colors.surfaceContainerLowest)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onDismiss) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MaterialTheme.colorScheme.onSurface)
-            }
-            Text("${tabs.size} tabs", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            IconButton(onClick = onNewTab) {
-                Icon(Icons.Filled.Add, "New tab", tint = MaterialTheme.colorScheme.onSurface)
-            }
-        }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(tabs, key = { it.id }) { tab ->
-                val isActive = tab.id == activeTabId
-                Row(
-                    modifier = Modifier
-                        .animateItem()
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isActive) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
-                        .clickable { onSelect(tab.id) }
-                        .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
+        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.primaryContainer)
+                    .clickable(onClick = onNewTab),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Filled.Add, "New tab", tint = colors.onPrimaryContainer) }
+            Row(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.surfaceContainer)
+                    .padding(4.dp)
+            ) {
+                listOf(false, true).forEach { isGrid ->
+                    Box(
+                        modifier = Modifier
+                            .size(width = 48.dp, height = 40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (compact == isGrid) colors.surfaceContainerHighest else Color.Transparent)
+                            .clickable { compact = isGrid },
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(
-                            text = tab.title.ifBlank { hostLabel(tab.url) },
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = hostLabel(tab.url),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = if (isGrid) "▦" else open.size.toString(),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.onSurface
                         )
                     }
-                    IconButton(onClick = { onClose(tab.id) }) {
-                        Icon(Icons.Filled.Close, "Close tab", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Menu", tint = colors.onSurface) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Close all tabs") },
+                        onClick = { menu = false; tabs.forEach { onClose(it.id) } }
+                    )
+                    DropdownMenuItem(text = { Text("Back") }, onClick = { menu = false; onDismiss() })
+                }
+            }
+        }
+
+        BasicTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            textStyle = TextStyle(color = colors.onSurface, fontSize = 15.sp),
+            cursorBrush = SolidColor(colors.primary),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            decorationBox = { inner ->
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(colors.surfaceContainerHigh)
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (query.isEmpty()) Text("Search your tabs", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    inner()
+                }
+            }
+        )
+
+        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(if (compact) 3 else 2),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(shown.size, key = { shown[it].id }) { index ->
+                val tab = shown[index]
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (tab.id == activeTabId) colors.secondaryContainer else colors.surfaceContainer)
+                        .clickable { onSelect(tab.id) }
+                        .padding(6.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val icon = BrowserWebViewPool.favicon(tab.id)
+                        if (icon != null) {
+                            androidx.compose.foundation.Image(icon.asImageBitmap(), null, Modifier.padding(start = 4.dp).size(18.dp))
+                        } else {
+                            Icon(Icons.Filled.Public, null, tint = colors.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).size(18.dp))
+                        }
+                        Text(
+                            text = tab.title.ifBlank { hostLabel(tab.url) },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                        )
+                        Icon(
+                            Icons.Filled.Close, "Close tab",
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(32.dp).clip(CircleShape).clickable { onClose(tab.id) }.padding(7.dp)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (compact) 130.dp else 210.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.surfaceContainerHighest),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val thumb = BrowserWebViewPool.thumbnail(tab.id)
+                        if (thumb != null) {
+                            androidx.compose.foundation.Image(
+                                bitmap = thumb.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                alignment = Alignment.TopCenter,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text(hostLabel(tab.url), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        }
                     }
                 }
             }

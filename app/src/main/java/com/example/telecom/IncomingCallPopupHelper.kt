@@ -145,16 +145,6 @@ object IncomingCallPopupHelper {
             carrierName = carrierName
         )
 
-        // Priority VIP bypass handling
-        val isPriority = PriorityContactManager.isPriorityNumber(cleanNumber, context)
-        if (isPriority) {
-            PriorityContactManager.enforceIncomingPriorityBypass(
-                context = context,
-                isCall = true,
-                wakeScreen = isScreenOffOrLocked
-            )
-        }
-
         // Initialize incoming call session in OngoingCallHelper
         OngoingCallHelper.startIncomingSession(
             phoneNumber = cleanNumber,

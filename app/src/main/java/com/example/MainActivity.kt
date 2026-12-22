@@ -1,5 +1,6 @@
 package com.example
 
+import androidx.compose.ui.graphics.luminance
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -473,6 +474,11 @@ fun XenoApp(
             } else if (openTab == "CALLS") {
                 intent.removeExtra("open_tab")
                 viewModel.selectTab(XenoTab.CALLS)
+                intent.getStringExtra("dial_number")?.takeIf { it.isNotBlank() }?.let {
+                    intent.removeExtra("dial_number")
+                    viewModel.setDialpadDigits(it)
+                    viewModel.selectTab(XenoTab.KEYPAD)
+                }
             }
 
             if (intent.getBooleanExtra("open_music_player", false)) {
@@ -508,6 +514,16 @@ fun XenoApp(
     LaunchedEffect(uiState.userNotice) {
         uiState.userNotice?.let { notice ->
             viewModel.clearUserNotice()
+        }
+    }
+
+    // Status and navigation bar icons must contrast with the app background
+    val lightBars = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    androidx.compose.runtime.SideEffect {
+        (context as? Activity)?.window?.let { w ->
+            val bars = WindowCompat.getInsetsController(w, w.decorView)
+            bars.isAppearanceLightStatusBars = lightBars
+            bars.isAppearanceLightNavigationBars = lightBars
         }
     }
 
@@ -612,6 +628,7 @@ fun XenoApp(
         CallsScreen(
             listState = callListState,
             callLogs = uiState.callLogs,
+            favorites = uiState.contacts.filter { it.isFavorite },
             filter = uiState.callFilter,
             onFilterChange = { viewModel.setCallFilter(it) },
             onDeleteCall = { viewModel.deleteCallLog(it) },
@@ -635,6 +652,8 @@ fun XenoApp(
             onDigitClick = { viewModel.appendDialpadDigit(it) },
             onBackspace = { viewModel.backspaceDialpad() },
             onClear = { viewModel.clearDialpad() },
+            lastDialedNumber = uiState.callLogs.firstOrNull { it.number.isNotBlank() }?.number,
+            onFillNumber = { viewModel.setDialpadDigits(it) },
             onSettingsClick = { viewModel.selectTab(XenoTab.CALLS) },
             contacts = uiState.contacts,
             onStartSms = { number, name -> viewModel.startChatWithNumber(number, name) },
@@ -791,7 +810,7 @@ fun XenoApp(
 
     val showBottomBar = !isImmersiveVideoActive &&
         (isWideScreen || uiState.activeChatThread == null) &&
-        (uiState.currentTab in setOf(XenoTab.CALLS, XenoTab.CONTACTS, XenoTab.MESSAGES, XenoTab.APPS, XenoTab.SETTINGS) ||
+        (uiState.currentTab in setOf(XenoTab.CALLS, XenoTab.KEYPAD, XenoTab.CONTACTS, XenoTab.MESSAGES, XenoTab.APPS, XenoTab.SETTINGS) ||
             // the clone manager (no clone open) is a normal screen; an open clone is full screen
             (uiState.currentTab == XenoTab.CLONE_SPACE && uiState.activeSpaceInstanceId == null))
 
@@ -1145,6 +1164,7 @@ fun XenoApp(
                                 else -> {
                                     CallsScreen(
                                         callLogs = uiState.callLogs,
+            favorites = uiState.contacts.filter { it.isFavorite },
                                         filter = uiState.callFilter,
                                         onFilterChange = { viewModel.setCallFilter(it) },
                                         onDeleteCall = { viewModel.deleteCallLog(it) },

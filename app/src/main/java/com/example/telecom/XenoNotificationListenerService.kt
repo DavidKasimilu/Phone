@@ -1,5 +1,6 @@
 package com.example.telecom
 
+import androidx.core.graphics.drawable.toBitmap
 import android.app.ActivityOptions
 import android.app.Notification
 import android.app.PendingIntent
@@ -23,6 +24,37 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class XenoNotificationListenerService : NotificationListenerService() {
+
+    private class Images(val stamp: Long, val picture: android.graphics.Bitmap?, val largeIcon: android.graphics.Bitmap?)
+
+    private val imageCache = java.util.concurrent.ConcurrentHashMap<String, Images>()
+
+    /** Decodes a notification's pictures once per update, scaled down to save memory. */
+    @Suppress("DEPRECATION")
+    private fun imagesFor(sbn: StatusBarNotification): Images {
+        imageCache[sbn.key]?.takeIf { it.stamp == sbn.postTime }?.let { return it }
+        val extras = sbn.notification.extras
+        fun load(icon: android.graphics.drawable.Icon?): android.graphics.Bitmap? = try {
+            icon?.loadDrawable(applicationContext)?.let { d ->
+                val w = d.intrinsicWidth.coerceAtLeast(1)
+                val h = d.intrinsicHeight.coerceAtLeast(1)
+                val scale = minOf(1f, 720f / maxOf(w, h))
+                d.toBitmap((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1))
+            }
+        } catch (_: Throwable) {
+            null
+        }
+        val picture = try {
+            (extras.getParcelable<android.graphics.Bitmap>(Notification.EXTRA_PICTURE))
+                ?.let { load(android.graphics.drawable.Icon.createWithBitmap(it)) }
+                ?: if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    load(extras.getParcelable<android.graphics.drawable.Icon>(Notification.EXTRA_PICTURE_ICON))
+                } else null
+        } catch (_: Throwable) {
+            null
+        }
+        return Images(sbn.postTime, picture, load(sbn.notification.getLargeIcon())).also { imageCache[sbn.key] = it }
+    }
 
     companion object {
         private var instance: XenoNotificationListenerService? = null
@@ -154,150 +186,9 @@ class XenoNotificationListenerService : NotificationListenerService() {
             }
         }
 
-        fun addSampleCommunicationAlerts() {
-            val now = System.currentTimeMillis()
-            val samples = listOf(
-                DeviceNotification(
-                    key = "sample_wa_1",
-                    packageName = "com.whatsapp",
-                    appName = "WhatsApp",
-                    title = "Alex Vance (WhatsApp)",
-                    text = "Hey! Let me know when you get the call details for tomorrow's meeting.",
-                    postTime = now - 1000 * 60 * 2,
-                    isClearable = true
-                ),
-                DeviceNotification(
-                    key = "sample_gmail_1",
-                    packageName = "com.google.android.gm",
-                    appName = "Gmail",
-                    title = "Google Cloud Team",
-                    text = "Security alert: New deployment completed on Europe-West2 cluster.",
-                    postTime = now - 1000 * 60 * 12,
-                    isClearable = true
-                ),
-                DeviceNotification(
-                    key = "sample_ig_1",
-                    packageName = "com.instagram.android",
-                    appName = "Instagram",
-                    title = "Instagram • Direct",
-                    text = "sarah_design sent you a message: Check out the new wireframe layout!",
-                    postTime = now - 1000 * 60 * 25,
-                    isClearable = true
-                ),
-                DeviceNotification(
-                    key = "sample_wa_2",
-                    packageName = "com.whatsapp",
-                    appName = "WhatsApp",
-                    title = "Carlos Ruiz (WhatsApp)",
-                    text = "The audio mute and speaker functions are verified and working great.",
-                    postTime = now - 1000 * 60 * 45,
-                    isClearable = true
-                ),
-                DeviceNotification(
-                    key = "sample_gmail_2",
-                    packageName = "com.google.android.gm",
-                    appName = "Gmail",
-                    title = "GitHub Notifications",
-                    text = "[PR #142] Merged: Enhanced notification scrolling & filter chips support.",
-                    postTime = now - 1000 * 60 * 90,
-                    isClearable = true
-                ),
-                DeviceNotification(
-                    key = "sample_ig_2",
-                    packageName = "com.instagram.android",
-                    appName = "Instagram",
-                    title = "Instagram Activity",
-                    text = "alex_photography and 14 others liked your recent photo post.",
-                    postTime = now - 1000 * 60 * 120,
-                    isClearable = true
-                ),
-                DeviceNotification(
-                    key = "sample_tg_1",
-                    packageName = "org.telegram.messenger",
-                    appName = "Telegram",
-                    title = "Android Developers Community",
-                    text = "Jetpack Compose: Best practices for LazyColumn scroll performance in 2026.",
-                    postTime = now - 1000 * 60 * 180,
-                    isClearable = true
-                ),
-                DeviceNotification(
-                    key = "sample_wa_3",
-                    packageName = "com.whatsapp",
-                    appName = "WhatsApp",
-                    title = "Dev Sprint Group",
-                    text = "Reminder: Team standup scheduled at 10:00 AM UTC tomorrow.",
-                    postTime = now - 1000 * 60 * 240,
-                    isClearable = true
-                ),
-                DeviceNotification(
-                    key = "sample_slack_1",
-                    packageName = "com.Slack",
-                    appName = "Slack",
-                    title = "#announcements",
-                    text = "Sprint 14 code freeze scheduled for Friday 5 PM.",
-                    postTime = now - 1000 * 60 * 360,
-                    isClearable = true
-                )
-            )
-            val current = _notificationsFlow.value.filter { !it.key.startsWith("sample_") }
-            _notificationsFlow.value = (samples + current)
-                .distinctBy { "${it.packageName}::${it.title.trim()}::${it.text.trim()}" }
-                .sortedByDescending { it.postTime }
-        }
+        fun addSampleCommunicationAlerts() = Unit
 
-        fun simulateIncomingAlert(appName: String) {
-            val now = System.currentTimeMillis()
-            val notif = when (appName.lowercase()) {
-                "whatsapp" -> DeviceNotification(
-                    key = "sim_wa_$now",
-                    packageName = "com.whatsapp",
-                    appName = "WhatsApp",
-                    title = "Liam Smith (WhatsApp)",
-                    text = "Did you receive the ongoing call test just now?",
-                    postTime = now,
-                    isClearable = true
-                )
-                "gmail" -> DeviceNotification(
-                    key = "sim_gm_$now",
-                    packageName = "com.google.android.gm",
-                    appName = "Gmail",
-                    title = "Support Team (Gmail)",
-                    text = "Ticket #4092: Your request has been successfully updated.",
-                    postTime = now,
-                    isClearable = true
-                )
-                "instagram" -> DeviceNotification(
-                    key = "sim_ig_$now",
-                    packageName = "com.instagram.android",
-                    appName = "Instagram",
-                    title = "Instagram Notification",
-                    text = "elena.k liked your recent photo and commented on your story.",
-                    postTime = now,
-                    isClearable = true
-                )
-                "telegram" -> DeviceNotification(
-                    key = "sim_tg_$now",
-                    packageName = "org.telegram.messenger",
-                    appName = "Telegram",
-                    title = "Tech Channel",
-                    text = "New security patch update available for download.",
-                    postTime = now,
-                    isClearable = true
-                )
-                else -> DeviceNotification(
-                    key = "sim_alert_$now",
-                    packageName = "com.whatsapp",
-                    appName = "WhatsApp",
-                    title = "New Incoming Alert",
-                    text = "Sample message received from contact.",
-                    postTime = now,
-                    isClearable = true
-                )
-            }
-            _notificationsFlow.value = (listOf(notif) + _notificationsFlow.value)
-                .distinctBy { "${it.packageName}::${it.title.trim()}::${it.text.trim()}" }
-                .sortedByDescending { it.postTime }
-        }
+        fun simulateIncomingAlert(appName: String) = Unit
 
         private fun findActive(key: String): StatusBarNotification? {
             val live = try {
@@ -443,6 +334,7 @@ class XenoNotificationListenerService : NotificationListenerService() {
             val myPackage = applicationContext.packageName
 
             val list = mutableListOf<DeviceNotification>()
+            imageCache.keys.retainAll(active.map { it.key }.toSet())
             for (sbn in active) {
                 val pkg = sbn.packageName
 
@@ -523,6 +415,7 @@ class XenoNotificationListenerService : NotificationListenerService() {
                     )
                 }
                 val progressMax = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+                val images = imagesFor(sbn)
 
                 list.add(
                     DeviceNotification(
@@ -542,6 +435,8 @@ class XenoNotificationListenerService : NotificationListenerService() {
                         progressMax = progressMax,
                         progressIndeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false),
                         isOngoing = notif.flags and Notification.FLAG_ONGOING_EVENT != 0,
+                        picture = images.picture,
+                        largeIcon = images.largeIcon,
                         canOpen = notif.contentIntent != null
                     )
                 )

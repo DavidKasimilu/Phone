@@ -80,11 +80,6 @@ object TelecomHelper {
         val cleanedNumber = phoneNumber.filter { it.isDigit() || it == '+' || it == '*' || it == '#' }
         if (cleanedNumber.isBlank()) return
 
-        val isPriority = PriorityContactManager.isPriorityNumber(cleanedNumber, context)
-        if (isPriority) {
-            PriorityContactManager.enforceOutgoingPriorityBypass(context)
-        }
-
         val targetUri = getCallUri(cleanedNumber)
         val hasCallPermission = ContextCompat.checkSelfPermission(
             context,
@@ -114,26 +109,10 @@ object TelecomHelper {
             } catch (_: Exception) {}
         }
 
-        // For priority numbers, auto-resolve the preferred/first SIM account handle to bypass OS Dual-SIM prompts
-        val priorityHandle = if (isPriority) {
-            try {
-                val prefs = context.getSharedPreferences("xeno_telecom_prefs", Context.MODE_PRIVATE)
-                val preferredSlot = prefs.getInt("preferred_sim_slot", 0)
-                val sims = getAvailableSimCards(context)
-                (sims.find { it.subscriptionId == preferredSlot } ?: sims.firstOrNull())?.phoneAccountHandle
-            } catch (_: Exception) {
-                null
-            }
-        } else null
-
         // 2. TelecomManager placeCall (only if default dialer & permission granted)
         if (isDefaultDialer(context) && telecomManager != null && hasCallPermission) {
             try {
-                val extras = android.os.Bundle().apply {
-                    if (priorityHandle != null) {
-                        putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, priorityHandle)
-                    }
-                }
+                val extras = android.os.Bundle()
                 telecomManager.placeCall(targetUri, extras)
                 return
             } catch (e: Exception) {
@@ -177,10 +156,6 @@ object TelecomHelper {
     ) {
         val cleanedNumber = phoneNumber.filter { it.isDigit() || it == '+' || it == '*' || it == '#' }
         if (cleanedNumber.isBlank()) return
-
-        if (PriorityContactManager.isPriorityNumber(cleanedNumber, context)) {
-            PriorityContactManager.enforceOutgoingPriorityBypass(context)
-        }
 
         val isUssd = isUssdCode(cleanedNumber)
         val targetUri = getCallUri(cleanedNumber)

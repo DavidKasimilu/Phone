@@ -104,7 +104,8 @@ class ContactsRepository(private val context: Context) {
                     displayName = name,
                     primaryNumber = number,
                     allNumbers = if (number.isNotBlank()) listOf(number) else emptyList(),
-                    photoUri = photoUri
+                    photoUri = photoUri,
+                    isFavorite = obj.optBoolean("isFavorite")
                 )
                 list.add(item)
                 if (number.isNotBlank() && name.isNotBlank()) {
@@ -131,6 +132,7 @@ class ContactsRepository(private val context: Context) {
                     put("displayName", c.displayName)
                     put("primaryNumber", c.primaryNumber)
                     put("photoUri", c.photoUri ?: "")
+                    put("isFavorite", c.isFavorite)
                 }
                 arr.put(obj)
             }
@@ -215,16 +217,14 @@ class ContactsRepository(private val context: Context) {
             return@withContext seededOnly
         }
 
-        // Sync the priority numbers into Android OS Starred Contacts (STARRED = 1) for system DND bypass
-        com.example.telecom.PriorityContactManager.syncPriorityContactsToOs(context)
-
         val contactsMap = mutableMapOf<Long, ContactItem>()
         val projection = arrayOf(
             ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
             ContactsContract.CommonDataKinds.Phone.LOOKUP_KEY,
             ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
             ContactsContract.CommonDataKinds.Phone.NUMBER,
-            ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI
+            ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI,
+            ContactsContract.CommonDataKinds.Phone.STARRED
         )
 
         try {
@@ -240,6 +240,8 @@ class ContactsRepository(private val context: Context) {
                 val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
                 val numberIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
                 val photoIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI)
+
+                val starIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.STARRED)
 
                 while (cursor.moveToNext()) {
                     val id = if (idIdx != -1) cursor.getLong(idIdx) else 0L
@@ -264,7 +266,8 @@ class ContactsRepository(private val context: Context) {
                             displayName = name,
                             primaryNumber = number,
                             allNumbers = if (number.isNotBlank()) listOf(number) else emptyList(),
-                            photoUri = photoUri
+                            photoUri = photoUri,
+                            isFavorite = starIdx != -1 && cursor.getInt(starIdx) == 1
                         )
                     } else {
                         if (number.isNotBlank() && !existing.allNumbers.contains(number)) {

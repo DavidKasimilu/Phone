@@ -763,7 +763,6 @@ fun GamesScreen(
         val ramOptions = listOf(2048, 4096, 8192)
 
         com.example.ui.components.XenoDialog(
-            confirmButton = {},
             onDismissRequest = { gameForEnvConfig = null },
             title = {
                 Column {

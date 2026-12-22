@@ -96,7 +96,7 @@ fun AddCloneDialog(
         }
     }
 
-    AlertDialog(
+    com.example.ui.components.XenoDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(

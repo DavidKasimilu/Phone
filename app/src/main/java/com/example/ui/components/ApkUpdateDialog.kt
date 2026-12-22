@@ -52,7 +52,7 @@ fun ApkUpdateDialog(
     val context = LocalContext.current
     var hasPermission by remember { mutableStateOf(ApkUpdateManager.canInstallUnknownPackages(context)) }
 
-    AlertDialog(
+    com.example.ui.components.XenoDialog(
         onDismissRequest = onDismiss,
         icon = {
             Surface(

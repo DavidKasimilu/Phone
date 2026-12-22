@@ -60,7 +60,7 @@ fun EditCloneDialog(
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     if (showDeleteConfirm) {
-        AlertDialog(
+        com.example.ui.components.XenoDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text("Delete Cloned Instance") },
             text = {
@@ -87,7 +87,7 @@ fun EditCloneDialog(
         return
     }
 
-    AlertDialog(
+    com.example.ui.components.XenoDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(

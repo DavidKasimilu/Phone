@@ -790,7 +790,7 @@ fun GamePlayScreen(
     }
 
     if (showEditUrlDialog) {
-        AlertDialog(
+        com.example.ui.components.XenoDialog(
             onDismissRequest = { showEditUrlDialog = false },
             title = { Text("Web / Cloud Runtime Endpoint") },
             text = {

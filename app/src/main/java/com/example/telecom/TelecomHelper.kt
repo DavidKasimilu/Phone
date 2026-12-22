@@ -125,9 +125,6 @@ object TelecomHelper {
             try {
                 val intent = Intent(Intent.ACTION_CALL, targetUri).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    if (priorityHandle != null) {
-                        putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, priorityHandle)
-                    }
                 }
                 context.startActivity(intent)
                 return

@@ -506,7 +506,7 @@ private fun AddEventDialog(
     var dateKey by remember { mutableStateOf(initialKey) }
     var showPicker by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    com.example.ui.components.XenoDialog(
         onDismissRequest = onDismiss,
         title = { Text("New event") },
         text = {

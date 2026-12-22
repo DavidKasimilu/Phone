@@ -533,7 +533,7 @@ fun FileManagerScreen(
         is FmDialog.NewFolder, is FmDialog.NewFile -> {
             val isFolder = d is FmDialog.NewFolder
             var name by remember(d) { mutableStateOf("") }
-            AlertDialog(
+            com.example.ui.components.XenoDialog(
                 onDismissRequest = { dialog = null },
                 title = { Text(if (isFolder) "New folder" else "New file") },
                 text = {
@@ -559,7 +559,7 @@ fun FileManagerScreen(
         }
         is FmDialog.Rename -> {
             var name by remember(d) { mutableStateOf(d.file.name) }
-            AlertDialog(
+            com.example.ui.components.XenoDialog(
                 onDismissRequest = { dialog = null },
                 title = { Text("Rename") },
                 text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
@@ -583,7 +583,7 @@ fun FileManagerScreen(
             )
         }
         is FmDialog.Delete -> {
-            AlertDialog(
+            com.example.ui.components.XenoDialog(
                 onDismissRequest = { dialog = null },
                 title = { Text("Delete ${d.files.size} item(s)?") },
                 text = { Text("This permanently removes ${if (d.files.size == 1) d.files[0].name else "the selected items"}. It can't be undone.") },
@@ -599,7 +599,7 @@ fun FileManagerScreen(
             )
         }
         is FmDialog.Extract -> {
-            AlertDialog(
+            com.example.ui.components.XenoDialog(
                 onDismissRequest = { dialog = null },
                 title = { Text(d.file.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 text = {

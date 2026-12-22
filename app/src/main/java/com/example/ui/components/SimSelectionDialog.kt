@@ -39,7 +39,7 @@ fun SimSelectionDialog(
     onDismiss: () -> Unit,
     contactName: String? = null
 ) {
-    AlertDialog(
+    com.example.ui.components.XenoDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("sim_selection_dialog"),
         title = {

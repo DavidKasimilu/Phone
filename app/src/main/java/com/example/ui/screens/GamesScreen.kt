@@ -602,7 +602,7 @@ fun GamesScreen(
 
     // Live APK Virtual Installer & Unpacker Progress Modal
     if (apkInstallState.isInstalling || apkInstallState.completedItem != null || apkInstallState.error != null) {
-        AlertDialog(
+        com.example.ui.components.XenoDialog(
             onDismissRequest = {
                 if (!apkInstallState.isInstalling) {
                     onDismissInstallModal()
@@ -762,7 +762,8 @@ fun GamesScreen(
         )
         val ramOptions = listOf(2048, 4096, 8192)
 
-        AlertDialog(
+        com.example.ui.components.XenoDialog(
+            confirmButton = {},
             onDismissRequest = { gameForEnvConfig = null },
             title = {
                 Column {
@@ -918,7 +919,7 @@ fun GamesScreen(
 
     // Confirm Remove Dialog
     gameToRemove?.let { target ->
-        AlertDialog(
+        com.example.ui.components.XenoDialog(
             onDismissRequest = { gameToRemove = null },
             title = { Text("Uninstall ${target.appName}?") },
             text = {
@@ -954,7 +955,7 @@ fun GamesScreen(
             }
         }
 
-        AlertDialog(
+        com.example.ui.components.XenoDialog(
             onDismissRequest = { showImportDialog = false },
             title = { Text("Install or Virtualize APK") },
             text = {

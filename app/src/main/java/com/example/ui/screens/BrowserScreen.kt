@@ -935,7 +935,7 @@ fun BrowserScreen(
         }
 
         if (showProfile) {
-            androidx.compose.material3.AlertDialog(
+            com.example.ui.components.XenoDialog(
                 onDismissRequest = { showProfile = false },
                 title = { Text(googleName ?: "Google account") },
                 text = { Text(googleEmail ?: "You're signed in to Google in this browser.") },
@@ -1335,7 +1335,7 @@ private fun BrowserStartPage(
         var name by remember { mutableStateOf("") }
         var address by remember { mutableStateOf("") }
         var error by remember { mutableStateOf<String?>(null) }
-        androidx.compose.material3.AlertDialog(
+        com.example.ui.components.XenoDialog(
             onDismissRequest = { showAdd = false },
             title = { Text("Add shortcut") },
             text = {

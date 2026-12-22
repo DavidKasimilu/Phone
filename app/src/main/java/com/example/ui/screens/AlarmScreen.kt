@@ -225,7 +225,7 @@ private fun AlarmContent(
             initialMinute = initialMinute,
             is24Hour = true
         )
-        AlertDialog(
+        com.example.ui.components.XenoDialog(
             onDismissRequest = { picker = null },
             title = { Text("Select time") },
             text = { TimePicker(state = timeState) },

@@ -48,7 +48,6 @@ import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.RocketLaunch
@@ -502,7 +501,7 @@ fun CallsScreen(
             }
         }
 
-        // Phone drawer: Contacts, Settings, Clear call history, Help & feedback
+        // Phone drawer: Contacts, Settings, Clear call history
         if (showPhoneDrawer) {
             Box(
                 modifier = Modifier
@@ -537,23 +536,12 @@ fun CallsScreen(
                     showPhoneDrawer = false
                     showClearHistoryDialog = true
                 }
-                PhoneDrawerItem(Icons.Filled.Help, "Help & feedback") {
-                    showPhoneDrawer = false
-                    try {
-                        context.startActivity(
-                            android.content.Intent(
-                                android.content.Intent.ACTION_VIEW,
-                                android.net.Uri.parse("https://support.google.com/phoneapp")
-                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                    } catch (_: Exception) {}
-                }
             }
         }
     }
 
     if (showClearHistoryDialog) {
-        AlertDialog(
+        com.example.ui.components.XenoDialog(
             onDismissRequest = { showClearHistoryDialog = false },
             title = { Text("Clear call history") },
             text = { Text("This will delete your entire call history.") },
@@ -573,7 +561,7 @@ fun CallsScreen(
     // Delete multiple selected calls confirmation
     if (showDeleteConfirmDialog && selectedCallIds.isNotEmpty()) {
         val count = selectedCallIds.size
-        AlertDialog(
+        com.example.ui.components.XenoDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
             title = { Text("Delete call history") },
             text = { Text("Delete $count selected ${if (count > 1) "calls" else "call"} from call history?") },

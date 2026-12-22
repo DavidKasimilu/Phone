@@ -858,7 +858,7 @@ fun ChatScreen(
 
         // Delete Thread Dialog
         if (showDeleteThreadDialog) {
-            AlertDialog(
+            com.example.ui.components.XenoDialog(
                 onDismissRequest = { showDeleteThreadDialog = false },
                 title = { Text("Delete Conversation") },
                 text = { Text("Are you sure you want to delete this entire chat conversation?") },

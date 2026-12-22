@@ -579,7 +579,7 @@ fun GalleryScreen(
 
         // Delete Confirmation Dialog
         mediaToDelete?.let { target ->
-            AlertDialog(
+            com.example.ui.components.XenoDialog(
                 onDismissRequest = { mediaToDelete = null },
                 icon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                 title = { Text(if (target.isVideo) "Delete Video?" else "Delete Photo?") },

@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.Spacing
+import com.example.ui.theme.Sizing
+import androidx.compose.foundation.lazy.itemsIndexed
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -114,14 +117,14 @@ fun KeypadScreen(
     // Filter contacts for the "Suggested" section
     val suggestedContacts = remember(digits, contacts) {
         if (digits.isBlank()) {
-            contacts.take(5)
+            contacts.take(2)
         } else {
             val clean = digits.filter { it.isDigit() }
             contacts.filter { contact ->
                 contact.primaryNumber.filter { it.isDigit() }.contains(clean) ||
                         contact.displayName.contains(digits, ignoreCase = true) ||
                         contact.allNumbers.any { it.filter { c -> c.isDigit() }.contains(clean) }
-            }.take(5)
+            }.take(2)
         }
     }
 
@@ -155,86 +158,83 @@ fun KeypadScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(vertical = 4.dp)
         ) {
             Text(
                 text = "Suggested",
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Normal,
-                modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 10.dp)
+                modifier = Modifier.padding(start = 22.dp, top = 4.dp, bottom = 6.dp)
             )
 
             LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(bottom = 8.dp)
             ) {
-                items(
+                itemsIndexed(
                     items = suggestedContacts,
-                    key = { "sugg_${it.id}_${it.primaryNumber}" },
-                    contentType = { "contact_item" }
-                ) { contact ->
-                    val avatarColor = remember(contact.displayName) {
-                        com.example.ui.components.CallUi.avatarColor(contact.displayName)
-                    }
-
+                    key = { _, c -> "sugg_${c.id}_${c.primaryNumber}" }
+                ) { index, contact ->
+                    val outer = 24.dp
+                    val inner = Spacing.xs
+                    val last = index == suggestedContacts.lastIndex
+                    val shape = RoundedCornerShape(
+                        topStart = if (index == 0) outer else inner,
+                        topEnd = if (index == 0) outer else inner,
+                        bottomStart = if (last) outer else inner,
+                        bottomEnd = if (last) outer else inner
+                    )
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                initiateCall(contact.primaryNumber, contact.displayName)
-                            },
-                        shape = RoundedCornerShape(26.dp),
+                            .padding(horizontal = Spacing.screenEdge)
+                            .clip(shape)
+                            .clickable { initiateCall(contact.primaryNumber, contact.displayName) },
+                        shape = shape,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                .padding(start = Spacing.lg, end = Spacing.xs, top = Spacing.sm, bottom = Spacing.sm),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.md)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                com.example.ui.components.PhotoAvatar(
-                                    name = contact.displayName,
-                                    size = 44.dp,
-                                    background = avatarColor,
-                                    letterColor = Color(0xFFF2FCEF),
-                                    fontSize = 22.sp,
-                                    photoUri = contact.photoUri
+                            com.example.ui.components.PhotoAvatar(
+                                name = contact.displayName,
+                                size = Sizing.avatarMd,
+                                background = com.example.ui.components.CallUi.avatarColor(contact.displayName),
+                                letterColor = Color(0xFFFFF8F5),
+                                fontSize = MaterialTheme.typography.titleLarge.fontSize,
+                                photoUri = contact.photoUri
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = contact.displayName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-
-                                Column {
-                                    Text(
-                                        text = contact.displayName,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Normal,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "Mobile ${contact.primaryNumber}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                }
+                                Text(
+                                    text = "Mobile • ${contact.primaryNumber}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-
                             IconButton(
-                                onClick = { initiateCall(contact.primaryNumber, contact.displayName) }
+                                onClick = { initiateCall(contact.primaryNumber, contact.displayName) },
+                                modifier = Modifier.size(Sizing.minTouch)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Call,
-                                    contentDescription = "Call",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
+                                    contentDescription = "Call ${contact.displayName}",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(Sizing.iconMd)
                                 )
                             }
                         }
@@ -260,7 +260,7 @@ fun KeypadScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp),
+                        .height(64.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -306,7 +306,7 @@ fun KeypadScreen(
                 // 3x4 Dialpad Grid of Oval / Rounded Buttons
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     for (row in 0..3) {
                         Row(
@@ -343,7 +343,7 @@ fun KeypadScreen(
                 Surface(
                     modifier = Modifier
                         .width(94.dp)
-                        .height(50.dp)
+                        .height(55.dp)
                         .clip(RoundedCornerShape(28.dp))
                         .clickable {
                             triggerVibration()
@@ -411,14 +411,14 @@ private fun DialpadPillButton(
 ) {
     Surface(
         modifier = modifier
-            .height(52.dp)
-            .clip(RoundedCornerShape(26.dp))
+            .height(63.dp)
+            .clip(RoundedCornerShape(32.dp))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
             .testTag("dialpad_key_${key.digit}"),
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(32.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest
     ) {
         Column(
@@ -428,10 +428,10 @@ private fun DialpadPillButton(
         ) {
             Text(
                 text = key.digit.toString(),
-                fontSize = 26.sp,
+                fontSize = 32.sp,
                 fontWeight = FontWeight.Normal,
                 color = MaterialTheme.colorScheme.onSurface,
-                lineHeight = 28.sp
+                lineHeight = 34.sp
             )
             if (key.hasVoicemail) {
                 Icon(

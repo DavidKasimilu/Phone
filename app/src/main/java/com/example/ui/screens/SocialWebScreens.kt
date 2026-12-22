@@ -974,7 +974,7 @@ private fun SocialWebHost(
         }
 
         diagnostics?.let { report ->
-            androidx.compose.material3.AlertDialog(
+            com.example.ui.components.XenoDialog(
                 onDismissRequest = { diagnostics = null },
                 title = { Text("Call diagnostics") },
                 text = { Text(report, fontSize = 12.sp) },

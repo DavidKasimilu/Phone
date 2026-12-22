@@ -579,7 +579,7 @@ fun VideoPlayerModal(
     }
 
     if (showDeleteDialog) {
-        AlertDialog(
+        com.example.ui.components.XenoDialog(
             onDismissRequest = { showDeleteDialog = false },
             icon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
             title = { Text("Delete Video?") },

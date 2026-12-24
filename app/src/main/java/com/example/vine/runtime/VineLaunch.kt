@@ -1,11 +1,13 @@
 package com.example.vine.runtime
 
 import android.app.Activity
+import android.app.Application
 import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -17,6 +19,7 @@ import com.example.vine.VineSettings
 import com.example.vine.VineStore
 import java.lang.ref.WeakReference
 import java.util.Collections
+import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -166,7 +169,10 @@ object VineLaunch {
 
             // An app's wrapper made later from the screen's original Context would still read the
             // Phone app's files, so that Context is re-pointed too (Extra compatibility only)
-            if (app.beta) adoptBaseResources(activity.baseContext, g, app.apks[0].path)
+            if (app.beta) {
+                adoptBaseResources(activity.baseContext, g, app.apks[0].path)
+                repointWhenCreated(activity, app)
+            }
 
             val newBase = VineContext(activity.baseContext, g)
             setField(ContextWrapper::class.java, activity, "mBase", newBase)
@@ -417,18 +423,55 @@ object VineLaunch {
         return true
     }
 
+    /** Points every Resources object that cannot see the clone's apk at the clone's resources. */
+    private fun repoint(app: VineApp): Int =
+        VineResAdopt.live().count { VineResAdopt.adoptForeign(it, app.guest.resources, app.apks[0].path) }
+
     /**
-     * Last resort when a screen cannot find its own layout: some Resources object is still reading
-     * other files. By now it exists, so point it at the clone and let the screen try once more.
+     * Android reports "created" from inside Activity.onCreate: after the app has built its own
+     * Resources wrappers for the screen, and before it inflates the layout.
+     */
+    private fun repointWhenCreated(activity: Activity, app: VineApp) {
+        if (Build.VERSION.SDK_INT < 29) return
+        activity.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(a: Activity, state: Bundle?) {
+                val fixed = runCatching { repoint(app) }.getOrDefault(0)
+                if (fixed > 0) boot(app.clone.id, "on create re-pointed $fixed for ${a.javaClass.name}")
+            }
+            override fun onActivityStarted(a: Activity) {}
+            override fun onActivityResumed(a: Activity) {}
+            override fun onActivityPaused(a: Activity) {}
+            override fun onActivityStopped(a: Activity) {}
+            override fun onActivitySaveInstanceState(a: Activity, out: Bundle) {}
+            override fun onActivityDestroyed(a: Activity) {}
+        })
+    }
+
+    private val reopened = HashSet<String>()
+    private val abandoned = WeakHashMap<Activity, Boolean>()
+
+    /**
+     * A screen still could not find its layout. onCreate cannot run twice on one object, so
+     * re-point the resources that now exist, drop this screen and open a fresh one. Once only.
      */
     @JvmStatic
-    fun repairResources(activity: Activity): Boolean {
+    fun reopenRepaired(activity: Activity): Boolean {
         val app = VineRuntime.findByLoader(activity.javaClass.classLoader) ?: return false
-        if (!app.beta) return false
-        val fixed = VineResAdopt.live().count { VineResAdopt.adoptForeign(it, app.guest.resources, app.apks[0].path) }
-        boot(app.clone.id, "missing resource, re-pointed $fixed and retrying ${activity.javaClass.name}")
-        return fixed > 0
+        if (!app.beta || !reopened.add(activity.javaClass.name)) return false
+        val fixed = repoint(app)
+        boot(app.clone.id, "missing resource, re-pointed $fixed, reopening ${activity.javaClass.name}")
+        if (fixed == 0) return false
+        abandoned[activity] = true
+        val again = Intent(activity.intent)
+        // Finished first, so a singleTop screen cannot be handed back to this broken one
+        activity.finish()
+        activity.startActivity(again)
+        return true
     }
+
+    /** True for a half built screen dropped by [reopenRepaired]; its cleanup may fail. */
+    @JvmStatic
+    fun isAbandoned(activity: Activity): Boolean = abandoned.containsKey(activity)
 
     private fun guestOf(who: Context?): VineApp? {
         var c: Context? = who

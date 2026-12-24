@@ -58,8 +58,16 @@ public class VineInstrumentation extends Instrumentation {
         try {
             super.callActivityOnCreate(activity, icicle);
         } catch (Resources.NotFoundException e) {
-            if (!VineLaunch.repairResources(activity)) throw e;
-            super.callActivityOnCreate(activity, icicle);
+            if (!VineLaunch.reopenRepaired(activity)) throw e;
+        }
+    }
+
+    @Override
+    public void callActivityOnDestroy(Activity activity) {
+        try {
+            super.callActivityOnDestroy(activity);
+        } catch (RuntimeException e) {
+            if (!VineLaunch.isAbandoned(activity)) throw e;
         }
     }
 

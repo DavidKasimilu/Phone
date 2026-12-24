@@ -95,10 +95,39 @@ object VineHost {
         if (hex == null || app == null) "" else {
             val name = try { app.resources.getResourceName(hex.toLong(16).toInt()) } catch (_: Throwable) { null }
             val files = app.apks.joinToString { it.name + ":" + it.length() / 1024 + "k" }
-            "\nresource 0x" + hex + " in clone resources: " + (name ?: "NOT FOUND") + "\napks: " + files + "\n"
+            "\nresource 0x" + hex + " in clone resources: " + (name ?: "NOT FOUND") + "\napks: " + files + "\n" +
+                lookup(app, hex.toLong(16).toInt())
         }
     } catch (_: Throwable) {
         ""
+    }
+
+    /** Where a missing resource can and cannot be read from, to tell the possible causes apart. */
+    private fun lookup(app: VineApp, id: Int): String {
+        fun read(r: android.content.res.Resources): String = try {
+            val v = android.util.TypedValue()
+            r.getValue(id, v, true)
+            "found " + v.string + " cookie=" + v.assetCookie
+        } catch (t: Throwable) {
+            "missing"
+        }
+        val out = StringBuilder("clone resources: " + read(app.resources) + "\nconfig: " + app.resources.configuration)
+        runCatching {
+            val am = android.content.res.AssetManager::class.java.getDeclaredConstructor()
+                .apply { isAccessible = true }.newInstance()
+            val add = android.content.res.AssetManager::class.java.getDeclaredMethod("addAssetPath", String::class.java)
+                .apply { isAccessible = true }
+            app.apks.forEach { add.invoke(am, it.path) }
+            @Suppress("DEPRECATION")
+            val fresh = android.content.res.Resources(am, this.app.resources.displayMetrics, this.app.resources.configuration)
+            out.append("\nfresh resources: " + read(fresh))
+        }
+        runCatching {
+            val installed = this.app.packageManager.getApplicationInfo(app.clone.pkg, 0)
+            out.append("\ninstalled app resources: " + read(this.app.packageManager.getResourcesForApplication(installed)))
+            out.append("\ninstalled splits: " + installed.splitSourceDirs?.joinToString { java.io.File(it).name })
+        }
+        return out.append('\n').toString()
     }
 
     private fun record(t: Throwable, title: String) {

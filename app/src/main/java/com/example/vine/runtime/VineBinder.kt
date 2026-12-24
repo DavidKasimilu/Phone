@@ -1,0 +1,93 @@
+package com.example.vine.runtime
+
+import android.content.ComponentName
+import android.os.IBinder
+import android.util.Log
+import java.lang.reflect.InvocationHandler
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
+import java.lang.reflect.Proxy
+
+/**
+ * System services refuse a call that names the clone's package, because this process belongs to
+ * the Phone app. A refused call is repeated under the Phone app's name. Calls Android accepts are
+ * passed through untouched. Widgets cannot exist for a clone, so those calls get an empty answer.
+ */
+object VineBinder {
+    private val services = arrayOf(
+        "appwidget", "notification", "shortcut", "alarm", "audio", "location", "clipboard", "usagestats", "appops",
+    )
+    private var installed = false
+
+    /** Clone process only, before the clone's code has asked for any of these services. */
+    @Synchronized
+    fun install(guestPkg: String, hostPkg: String) {
+        if (installed || VineHost.slot < 0) return
+        installed = true
+        for (name in services) {
+            try {
+                wrap(name, guestPkg, hostPkg)
+            } catch (t: Throwable) {
+                Log.w("Vine", "service $name not wrapped", t)
+            }
+        }
+        // Cached by Android on first use; make it ask again so it receives the wrapped one
+        runCatching {
+            android.app.NotificationManager::class.java.getDeclaredField("sService")
+                .apply { isAccessible = true }.set(null, null)
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun wrap(name: String, guest: String, host: String) {
+        val manager = Class.forName("android.os.ServiceManager")
+        val real = manager.getDeclaredMethod("getService", String::class.java)
+            .apply { isAccessible = true }.invoke(null, name) as? IBinder ?: return
+        val descriptor = real.interfaceDescriptor ?: return
+        val type = Class.forName(descriptor)
+        val service = Class.forName("$descriptor\$Stub").getDeclaredMethod("asInterface", IBinder::class.java)
+            .apply { isAccessible = true }.invoke(null, real)!!
+
+        val wrapped = Proxy.newProxyInstance(type.classLoader, arrayOf(type), InvocationHandler { _, m, a ->
+            val args: Array<Any?> = a ?: emptyArray()
+            val named = args.any { it == guest || (it as? ComponentName)?.packageName == guest }
+            if (named && name == "appwidget") {
+                empty(m.returnType)
+            } else {
+                try {
+                    call(service, m, args)
+                } catch (e: SecurityException) {
+                    if (!named) throw e
+                    val renamed: Array<Any?> = args.map {
+                        when {
+                            it == guest -> host
+                            it is ComponentName && it.packageName == guest -> ComponentName(host, it.className)
+                            else -> it
+                        }
+                    }.toTypedArray()
+                    call(service, m, renamed)
+                }
+            }
+        })
+        val binder = Proxy.newProxyInstance(IBinder::class.java.classLoader, arrayOf(IBinder::class.java),
+            InvocationHandler { _, m, a ->
+                if (m.name == "queryLocalInterface") wrapped else call(real, m, a ?: emptyArray())
+            }) as IBinder
+        val cache = manager.getDeclaredField("sCache").apply { isAccessible = true }.get(null)
+        (cache as MutableMap<String, IBinder>)[name] = binder
+    }
+
+    private fun call(target: Any, m: Method, args: Array<Any?>): Any? = try {
+        m.invoke(target, *args)
+    } catch (e: InvocationTargetException) {
+        throw e.cause ?: e
+    }
+
+    private fun empty(type: Class<*>): Any? = when {
+        type == java.lang.Boolean.TYPE -> false
+        type == java.lang.Integer.TYPE -> 0
+        type == java.lang.Long.TYPE -> 0L
+        type.isArray -> java.lang.reflect.Array.newInstance(type.componentType!!, 0)
+        else -> null
+    }
+}

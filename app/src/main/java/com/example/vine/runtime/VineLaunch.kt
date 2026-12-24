@@ -86,6 +86,7 @@ object VineLaunch {
         if (VineHost.slot >= 0) {
             VineHost.spoofProcessName(clone.pkg, clone.id)
             VineSystemHooks.installPackageManagerGuard(clone.pkg)
+            VineBinder.install(clone.pkg, ctx.packageName)
         }
         return try {
             val app = VineRuntime.load(ctx, store, clone, fresh = false) { VineHost.logStep(store, clone, it) }

@@ -126,8 +126,30 @@ object VineHost {
                         }
                     } catch (_: Throwable) {
                     }
+                    // A screen that died while starting never appears: show why, not a blank page
+                    if (brokeScreenStart(t)) showReport()
                 }
             }
+        }
+    }
+
+    private fun brokeScreenStart(t: Throwable): Boolean =
+        generateSequence<Throwable>(t) { it.cause }.take(6).any { c ->
+            c.stackTrace.any {
+                it.className == "android.app.ActivityThread" && it.methodName in
+                    setOf("performLaunchActivity", "handleStartActivity", "performResumeActivity", "handleResumeActivity")
+            }
+        }
+
+    private fun showReport() {
+        val id = currentClone ?: return
+        runCatching {
+            app.startActivity(
+                android.content.Intent()
+                    .setClassName(app.packageName, "com.example.vine.VineStub" + maxOf(slot, 0))
+                    .putExtra("vine.report", id)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK),
+            )
         }
     }
 

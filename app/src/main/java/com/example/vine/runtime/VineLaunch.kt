@@ -10,6 +10,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.ContextThemeWrapper
+import android.view.View
+import android.view.ViewGroup
 import com.example.vine.VineSettings
 import com.example.vine.VineStore
 import java.lang.ref.WeakReference
@@ -148,6 +150,7 @@ object VineLaunch {
             screens.removeAll { it.get() == null }
             screens.add(WeakReference(activity))
         }
+        checkScreenLater(activity, app.clone.id)
         if (app.engine2) {
             prepareEngine2(activity, app)
             return
@@ -336,6 +339,30 @@ object VineLaunch {
         }
     } catch (t: Throwable) {
         false
+    }
+
+    /** A blank page often raises no error, so note what each screen holds a while after it opens. */
+    private fun checkScreenLater(activity: Activity, cloneId: String) {
+        val ref = WeakReference(activity)
+        Handler(Looper.getMainLooper()).postDelayed({
+            val a = ref.get() ?: return@postDelayed
+            if (a.isDestroyed || a.isFinishing) return@postDelayed
+            runCatching {
+                val content = a.window.decorView.findViewById<ViewGroup>(android.R.id.content)
+                boot(
+                    cloneId,
+                    "after 8s " + a.javaClass.name + " attached=" + a.window.decorView.isAttachedToWindow +
+                        " focus=" + a.hasWindowFocus() + " views=" + describe(content, 0),
+                )
+            }
+        }, 8000)
+    }
+
+    private fun describe(v: View?, depth: Int): String {
+        if (v == null) return "none"
+        val name = v.javaClass.simpleName + if (v.visibility == View.VISIBLE) "" else "(hidden)"
+        if (v !is ViewGroup || depth >= 4) return name
+        return name + "[" + (0 until minOf(v.childCount, 4)).joinToString(",") { describe(v.getChildAt(it), depth + 1) } + "]"
     }
 
     private fun guestOf(who: Context?): VineApp? {

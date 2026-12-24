@@ -14,7 +14,7 @@ import com.example.vine.runtime.VineReports
 open class VineStubActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val id = intent.getStringExtra("vine.clone")
+        val id = intent.getStringExtra("vine.report") ?: intent.getStringExtra("vine.clone")
         val report = id?.let { VineReports.read(VineStore(this), it) }
         if (report.isNullOrBlank()) {
             finish()

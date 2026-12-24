@@ -19,7 +19,7 @@ object VineResAdopt {
     }
     private val apkAssets by lazy { AssetManager::class.java.getDeclaredMethod("getApkAssets").apply { isAccessible = true } }
 
-    private fun paths(r: Resources): List<String> = try {
+    fun paths(r: Resources): List<String> = try {
         (apkAssets.invoke(r.assets) as Array<*>).mapNotNull { a ->
             a?.javaClass?.getDeclaredMethod("getDebugName")?.apply { isAccessible = true }?.invoke(a)?.toString()
         }

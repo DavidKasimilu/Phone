@@ -163,6 +163,10 @@ object VineLaunch {
             val g = app.guest
             val ai = app.activityInfo(activity.javaClass.name)
 
+            // An app's wrapper made later from the screen's original Context would still read the
+            // Phone app's files, so that Context is re-pointed too (Extra compatibility only)
+            if (app.beta) adoptBaseResources(activity.baseContext, g)
+
             val newBase = VineContext(activity.baseContext, g)
             setField(ContextWrapper::class.java, activity, "mBase", newBase)
             val tw = ContextThemeWrapper::class.java
@@ -251,6 +255,21 @@ object VineLaunch {
             activity.setTaskDescription(android.app.ActivityManager.TaskDescription(app.clone.label, icon))
         } catch (t: Throwable) {
             Log.w(TAG, "task description not set", t)
+        }
+    }
+
+    private fun adoptBaseResources(base: Context, g: VineGuest) {
+        try {
+            val hostApk = VineHost.app.applicationInfo.sourceDir
+            var c: Context? = base
+            var fixed = 0
+            while (c != null) {
+                if (VineResAdopt.adopt(c.resources, g.resources, hostApk)) fixed++
+                c = (c as? ContextWrapper)?.baseContext
+            }
+            boot(g.cloneId, "base resources re-pointed: $fixed")
+        } catch (t: Throwable) {
+            Log.w(TAG, "adoptBaseResources failed", t)
         }
     }
 

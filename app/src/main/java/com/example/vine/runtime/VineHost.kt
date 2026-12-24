@@ -128,7 +128,8 @@ object VineHost {
             out.append("\ninstalled splits: " + installed.splitSourceDirs?.joinToString { java.io.File(it).name })
         }
         VineResAdopt.live().filter { it.javaClass != android.content.res.Resources::class.java }.take(8).forEach {
-            out.append("\nwrapper " + it.javaClass.name + ": " + read(it))
+            out.append("\nwrapper " + it.javaClass.name + ": " + read(it) + " from " +
+                VineResAdopt.paths(it).joinToString { p -> p.substringAfterLast('/') })
         }
         return out.append('\n').toString()
     }

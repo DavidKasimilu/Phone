@@ -13,6 +13,7 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
+import android.os.Build
 import android.view.Display
 import android.view.LayoutInflater
 import java.io.File
@@ -137,6 +138,17 @@ class VineContext(
 
     override fun createPackageContext(packageName: String?, flags: Int): Context =
         if (packageName == g.pkg) this else super.createPackageContext(packageName, flags)
+
+    // Without these two the new context would read the Phone app's resources and folders
+    override fun createAttributionContext(attributionTag: String?): Context =
+        if (Build.VERSION.SDK_INT >= 30) {
+            VineContext(baseContext.createAttributionContext(attributionTag), g, res)
+        } else {
+            this
+        }
+
+    // All of the clone's split apks are already loaded
+    override fun createContextForSplit(splitName: String?): Context = this
 
     override fun createDeviceProtectedStorageContext(): Context = this
     override fun isDeviceProtectedStorage(): Boolean = false

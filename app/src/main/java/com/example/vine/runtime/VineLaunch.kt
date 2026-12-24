@@ -136,6 +136,7 @@ object VineLaunch {
         val store = VineStore(VineHost.app)
         try {
             app.createApplication()
+            if (app.beta) makeInitialApplication(app)
             VineHost.logStep(store, app.clone, ProbeStep(ProbeId.APP, true, "onCreate ok"))
             app.application?.let {
                 VineResAdopt.scan(it, android.app.Application::class.java, app.guest.resources, VineHost.app.applicationInfo.sourceDir)
@@ -144,6 +145,17 @@ object VineLaunch {
             VineHost.logStep(store, app.clone, ProbeStep(ProbeId.APP, false, t.brief()))
             // Fail loudly: only this clone process stops, the Phone app is unaffected
             throw RuntimeException("clone app failed to start", t)
+        }
+    }
+
+    /** Libraries that ask Android for "the current application" must get the clone's, not Vine's. */
+    private fun makeInitialApplication(app: VineApp) {
+        try {
+            val at = Class.forName("android.app.ActivityThread")
+            val thread = at.getDeclaredMethod("currentActivityThread").apply { isAccessible = true }.invoke(null)
+            at.getDeclaredField("mInitialApplication").apply { isAccessible = true }.set(thread, app.application)
+        } catch (t: Throwable) {
+            Log.w(TAG, "initial application not set", t)
         }
     }
 

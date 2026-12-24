@@ -1,7 +1,10 @@
 package com.example.vine.runtime
 
+import android.accounts.AccountManager
 import android.content.ComponentName
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import com.example.vine.VineStore
 import java.lang.reflect.InvocationHandler
@@ -54,8 +57,12 @@ object VineBinder {
         val service = Class.forName("$descriptor\$Stub").getDeclaredMethod("asInterface", IBinder::class.java)
             .apply { isAccessible = true }.invoke(null, real)!!
 
+        val icons = if (name == "notification") VineNotifications() else null
+
         val wrapped = Proxy.newProxyInstance(type.classLoader, arrayOf(type), InvocationHandler { _, m, a ->
             val args: Array<Any?> = a ?: emptyArray()
+            // Android cannot read the clone's icons and layouts, and a bad notification kills the app
+            icons?.clean(args)
             val named = args.any { it == guest || (it as? ComponentName)?.packageName == guest }
             if (named && name == "appwidget") {
                 empty(m.returnType)
@@ -66,7 +73,11 @@ object VineBinder {
                     note("refused " + name + "." + m.name + (if (named) ", retried" else "") + ": " + e.message)
                     // Accounts and sync belong to the installed app's signature: the clone is told
                     // "no" instead of crashing on the refusal
-                    if (name == "content" || name == "account") return@InvocationHandler empty(m.returnType)
+                    if (name == "content" || name == "account") {
+                        // Calls that answer through a callback must still answer, or the app waits forever
+                        if (name == "account") answerRefused(args, e)
+                        return@InvocationHandler empty(m.returnType)
+                    }
                     if (!named) throw e
                     val renamed: Array<Any?> = args.map {
                         when {
@@ -85,6 +96,20 @@ object VineBinder {
             }) as IBinder
         val cache = manager.getDeclaredField("sCache").apply { isAccessible = true }.get(null)
         (cache as MutableMap<String, IBinder>)[name] = binder
+    }
+
+    private fun answerRefused(args: Array<Any?>, error: SecurityException) {
+        runCatching {
+            val type = Class.forName("android.accounts.IAccountManagerResponse")
+            val response = args.firstOrNull { type.isInstance(it) } ?: return
+            // Posted, because the caller expects the answer after this call has returned
+            Handler(Looper.getMainLooper()).post {
+                runCatching {
+                    type.getMethod("onError", Int::class.javaPrimitiveType, String::class.java)
+                        .invoke(response, AccountManager.ERROR_CODE_BAD_REQUEST, error.message ?: "refused")
+                }
+            }
+        }
     }
 
     private val noted = HashSet<String>()
@@ -107,6 +132,9 @@ object VineBinder {
         type == java.lang.Integer.TYPE -> 0
         type == java.lang.Long.TYPE -> 0L
         type.isArray -> java.lang.reflect.Array.newInstance(type.componentType!!, 0)
+        // Apps loop over these without a null check
+        type == List::class.java -> ArrayList<Any?>()
+        type == Map::class.java -> HashMap<Any?, Any?>()
         else -> null
     }
 }

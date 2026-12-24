@@ -39,6 +39,20 @@ object VineResAdopt {
         }
     }
 
+    /** Re-points any Resources that cannot see the clone's own apk. */
+    fun adoptForeign(r: Resources?, guest: Resources, guestApk: String): Boolean {
+        if (r == null || r === guest || r === Resources.getSystem()) return false
+        val from = paths(r)
+        if (from.isEmpty() || guestApk in from) return false
+        return try {
+            setImpl.invoke(r, getImpl.invoke(guest))
+            true
+        } catch (t: Throwable) {
+            Log.e("Vine", "resources not adopted", t)
+            false
+        }
+    }
+
     /** Every Resources object alive in this process; Android keeps a weak list of them. */
     fun live(): List<Resources> = try {
         val set = Resources::class.java.getDeclaredField("sResourcesHistory")

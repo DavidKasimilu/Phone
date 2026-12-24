@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -165,7 +166,7 @@ object VineLaunch {
 
             // An app's wrapper made later from the screen's original Context would still read the
             // Phone app's files, so that Context is re-pointed too (Extra compatibility only)
-            if (app.beta) adoptBaseResources(activity.baseContext, g)
+            if (app.beta) adoptBaseResources(activity.baseContext, g, app.apks[0].path)
 
             val newBase = VineContext(activity.baseContext, g)
             setField(ContextWrapper::class.java, activity, "mBase", newBase)
@@ -258,13 +259,12 @@ object VineLaunch {
         }
     }
 
-    private fun adoptBaseResources(base: Context, g: VineGuest) {
+    private fun adoptBaseResources(base: Context, g: VineGuest, guestApk: String) {
         try {
-            val hostApk = VineHost.app.applicationInfo.sourceDir
             var c: Context? = base
             var fixed = 0
             while (c != null) {
-                if (VineResAdopt.adopt(c.resources, g.resources, hostApk)) fixed++
+                if (VineResAdopt.adoptForeign(c.resources, g.resources, guestApk)) fixed++
                 c = (c as? ContextWrapper)?.baseContext
             }
             boot(g.cloneId, "base resources re-pointed: $fixed")
@@ -303,7 +303,7 @@ object VineLaunch {
     @JvmStatic
     fun rewrite(who: Context?, intent: Intent?, fromActivity: Boolean): Intent? {
         if (intent == null) return null
-        val app = guestOf(who) ?: return intent
+        val app = guestOf(who) ?: cloneFor(intent) ?: return intent
         val pkg = app.guest.pkg
         var comp = intent.component
         // A screen asked for by package only must not open the installed app
@@ -384,6 +384,50 @@ object VineLaunch {
         val name = v.javaClass.simpleName + if (v.visibility == View.VISIBLE) "" else "(hidden)"
         if (v !is ViewGroup || depth >= 4) return name
         return name + "[" + (0 until minOf(v.childCount, 4)).joinToString(",") { describe(v.getChildAt(it), depth + 1) } + "]"
+    }
+
+    /**
+     * The clone this intent is meant for. Needed because a start from the app's Application
+     * context reaches Android's hook with a plain Phone app context, which says nothing.
+     */
+    private fun cloneFor(intent: Intent): VineApp? {
+        if (VineHost.slot < 0) return null
+        val app = VineRuntime.get(VineHost.currentClone ?: return null) ?: return null
+        val target = intent.component?.packageName ?: intent.getPackage()
+        return app.takeIf { target == it.guest.pkg }
+    }
+
+    /**
+     * A start from outside any screen is handed to the clone's front screen, so it opens in the
+     * same task, inside the Phone app. Without this it would leave for the installed original.
+     */
+    @JvmStatic
+    fun startFromScreen(intent: Intent?, options: Bundle?): Boolean {
+        if (intent == null || cloneFor(intent) == null) return false
+        val open = synchronized(screens) { screens.mapNotNull { it.get() } }
+            .filter { !it.isFinishing && !it.isDestroyed }
+        val top = open.lastOrNull { it.hasWindowFocus() } ?: open.lastOrNull() ?: return false
+        Handler(Looper.getMainLooper()).post {
+            try {
+                top.startActivity(intent, options)
+            } catch (t: Throwable) {
+                Log.e(TAG, "screen not opened: ${intent.component}", t)
+            }
+        }
+        return true
+    }
+
+    /**
+     * Last resort when a screen cannot find its own layout: some Resources object is still reading
+     * other files. By now it exists, so point it at the clone and let the screen try once more.
+     */
+    @JvmStatic
+    fun repairResources(activity: Activity): Boolean {
+        val app = VineRuntime.findByLoader(activity.javaClass.classLoader) ?: return false
+        if (!app.beta) return false
+        val fixed = VineResAdopt.live().count { VineResAdopt.adoptForeign(it, app.guest.resources, app.apks[0].path) }
+        boot(app.clone.id, "missing resource, re-pointed $fixed and retrying ${activity.javaClass.name}")
+        return fixed > 0
     }
 
     private fun guestOf(who: Context?): VineApp? {

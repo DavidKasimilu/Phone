@@ -5,6 +5,7 @@ import android.app.Application;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Resources;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.PersistableBundle;
@@ -54,7 +55,12 @@ public class VineInstrumentation extends Instrumentation {
     @Override
     public void callActivityOnCreate(Activity activity, Bundle icicle) {
         VineLaunch.prepare(activity);
-        super.callActivityOnCreate(activity, icicle);
+        try {
+            super.callActivityOnCreate(activity, icicle);
+        } catch (Resources.NotFoundException e) {
+            if (!VineLaunch.repairResources(activity)) throw e;
+            super.callActivityOnCreate(activity, icicle);
+        }
     }
 
     @Override
@@ -65,6 +71,7 @@ public class VineInstrumentation extends Instrumentation {
 
     public ActivityResult execStartActivity(Context who, IBinder contextThread, IBinder token,
                                             Activity target, Intent intent, int requestCode, Bundle options) {
+        if (target == null && VineLaunch.startFromScreen(intent, options)) return null;
         Intent rewritten = VineLaunch.rewrite(who, intent, target != null);
         try {
             if (startWithActivity == null) {

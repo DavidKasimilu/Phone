@@ -335,6 +335,588 @@
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Vine: screen pool per clone process (see VineStubPool.kt) -->
+        <activity android:name="com.example.vine.VineStub0_0" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_1" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_2" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_3" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_4" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_5" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_6" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_7" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_8" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_9" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_10" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_11" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_12" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_13" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_14" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_15" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_16" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_17" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_18" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_19" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_20" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_21" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_22" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_23" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_T0" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_T1" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_T2" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_T3" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub0_X" android:process=":v0"
+            android:taskAffinity="${applicationId}.vine0" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_0" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_1" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_2" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_3" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_4" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_5" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_6" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_7" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_8" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_9" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_10" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_11" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_12" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_13" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_14" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_15" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_16" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_17" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_18" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_19" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_20" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_21" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_22" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_23" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_T0" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_T1" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_T2" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_T3" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub1_X" android:process=":v1"
+            android:taskAffinity="${applicationId}.vine1" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_0" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_1" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_2" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_3" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_4" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_5" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_6" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_7" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_8" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_9" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_10" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_11" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_12" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_13" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_14" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_15" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_16" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_17" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_18" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_19" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_20" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_21" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_22" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_23" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_T0" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_T1" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_T2" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_T3" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub2_X" android:process=":v2"
+            android:taskAffinity="${applicationId}.vine2" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_0" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_1" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_2" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_3" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_4" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_5" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_6" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_7" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_8" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_9" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_10" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_11" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_12" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_13" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_14" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_15" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_16" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_17" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_18" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_19" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_20" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_21" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_22" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_23" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_T0" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_T1" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_T2" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_T3" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub3_X" android:process=":v3"
+            android:taskAffinity="${applicationId}.vine3" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_0" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_1" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_2" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_3" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_4" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_5" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_6" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_7" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_8" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_9" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_10" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_11" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_12" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_13" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_14" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_15" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_16" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_17" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_18" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_19" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_20" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_21" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_22" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_23" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_T0" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_T1" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_T2" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_T3" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+        <activity android:name="com.example.vine.VineStub4_X" android:process=":v4"
+            android:taskAffinity="${applicationId}.vine4" android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:windowSoftInputMode="adjustResize"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|layoutDirection|colorMode" />
+
     </application>
 
 </manifest>

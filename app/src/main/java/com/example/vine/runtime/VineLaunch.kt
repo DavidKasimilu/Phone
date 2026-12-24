@@ -5,10 +5,15 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.ContextThemeWrapper
+import com.example.vine.VineSettings
 import com.example.vine.VineStore
-import java.util.concurrent.ConcurrentHashMap
+import java.lang.ref.WeakReference
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -26,8 +31,15 @@ object VineLaunch {
 
     @Volatile var hostPkg: String = ""
 
-    private val pending = ConcurrentHashMap<Long, Intent>()
-    private val seq = AtomicLong(1)
+    // Kept after first use: a recreated screen or onNewIntent needs the real intent again
+    private val pending: MutableMap<Long, Intent> = Collections.synchronizedMap(
+        object : LinkedHashMap<Long, Intent>() {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Intent>?) = size > 128
+        },
+    )
+    // Starts at the clock, so a token left over from a dead process cannot match a new intent
+    private val seq = AtomicLong(System.currentTimeMillis())
+    private val screens = ArrayList<WeakReference<Activity>>()
 
     private fun stubName(slot: Int) = "com.example.vine.VineStub$slot"
 
@@ -40,13 +52,13 @@ object VineLaunch {
     }
 
     /** The real intent behind a placeholder launch started inside this process. */
-    fun pendingIntent(token: Long): Intent? = pending.remove(token)
+    fun pendingIntent(token: Long): Intent? = pending[token]
 
     /** Used inside a clone process: open another screen of the clone. */
-    private fun stubIntent(cloneId: String, cls: String, inner: Intent): Intent {
+    private fun stubIntent(stub: String, cloneId: String, cls: String, inner: Intent): Intent {
         val token = seq.getAndIncrement()
         pending[token] = inner
-        return Intent().setClassName(hostPkg, stubName(maxOf(VineHost.slot, 0)))
+        return Intent().setClassName(hostPkg, stub)
             .putExtra(X_CLONE, cloneId).putExtra(X_CLS, cls).putExtra(X_TOKEN, token)
     }
 
@@ -94,6 +106,7 @@ object VineLaunch {
         if (app == null) return null
         val raw = intent.getStringExtra(X_CLS)?.takeIf { it.isNotEmpty() } ?: app.launcherClass ?: return null
         val cls = app.activityInfo(raw)?.targetActivity ?: raw
+        intent.component?.className?.let { VineStubs.remember(cls, it) }
         // Many apps need their Application ready before an Activity object can even be constructed
         boot(cloneId, "starting app")
         ensureApplication(app)
@@ -127,6 +140,10 @@ object VineLaunch {
     fun prepare(activity: Activity) {
         val app = VineRuntime.findByLoader(activity.javaClass.classLoader) ?: return
         if (activity.baseContext is VineContext) return
+        synchronized(screens) {
+            screens.removeAll { it.get() == null }
+            screens.add(WeakReference(activity))
+        }
         if (app.engine2) {
             prepareEngine2(activity, app)
             return
@@ -152,7 +169,7 @@ object VineLaunch {
             }
 
             val token = activity.intent?.getLongExtra(X_TOKEN, -1L) ?: -1L
-            val inner = pending.remove(token)
+            val inner = pending[token]
                 ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                     .setClassName(g.pkg, activity.javaClass.name)
             inner.setExtrasClassLoader(app.loader)
@@ -162,6 +179,7 @@ object VineLaunch {
                 ?: g.info.theme.takeIf { it != 0 }
                 ?: android.R.style.Theme_DeviceDefault
             activity.setTheme(theme)
+            if (ai != null && ai.softInputMode != 0) activity.window.setSoftInputMode(ai.softInputMode)
 
             if (ai != null && ai.labelRes != 0) {
                 runCatching { activity.title = g.resources.getString(ai.labelRes) }
@@ -183,6 +201,10 @@ object VineLaunch {
             val g = app.guest
             val real = activity.baseContext
             setField(ContextWrapper::class.java, activity, "mBase", VineContext(real, g, real.resources))
+            val ai = app.activityInfo(activity.javaClass.name)
+            if (ai != null && ai.screenOrientation != -1) {
+                runCatching { activity.requestedOrientation = ai.screenOrientation }
+            }
             applySettings(activity, g.cloneId)
             applyTaskDescription(activity, app)
         } catch (t: Throwable) {
@@ -193,7 +215,7 @@ object VineLaunch {
     /** Per-clone choices made in Vine: screen direction, fullscreen, keep screen on. */
     private fun applySettings(activity: Activity, cloneId: String) {
         try {
-            val s = com.example.vine.VineSettings.load(VineStore(VineHost.app), cloneId)
+            val s = VineSettings.load(VineStore(VineHost.app), cloneId)
             when (s.orientation) {
                 1 -> activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 2 -> activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -241,13 +263,22 @@ object VineLaunch {
         }
     }
 
+    /** onNewIntent: hand the clone its own intent, not the stub's. */
     @JvmStatic
-    fun rewrite(who: Context?, intent: Intent?): Intent? {
+    fun unwrap(intent: Intent?): Intent? {
+        if (intent == null || !intent.hasExtra(X_CLONE)) return intent
+        val inner = pending[intent.getLongExtra(X_TOKEN, -1L)] ?: return intent
+        VineRuntime.get(intent.getStringExtra(X_CLONE) ?: return intent)?.let { inner.setExtrasClassLoader(it.loader) }
+        return inner
+    }
+
+    @JvmStatic
+    fun rewrite(who: Context?, intent: Intent?, fromActivity: Boolean): Intent? {
         if (intent == null) return null
         val app = guestOf(who) ?: return intent
         val pkg = app.guest.pkg
         val comp = intent.component
-        val cls: String = if (comp != null) {
+        val name: String = if (comp != null) {
             if (comp.packageName != pkg) return intent
             comp.className
         } else if (intent.getPackage() == pkg && intent.action == Intent.ACTION_MAIN &&
@@ -259,9 +290,38 @@ object VineLaunch {
         }
         // Even a screen Vine does not recognise stays inside the clone, so it can never open the
         // real installed app by accident
-        return stubIntent(app.clone.id, cls, Intent(intent).setClassName(pkg, cls)).apply {
-            flags = intent.flags and Intent.FLAG_ACTIVITY_NO_ANIMATION
+        val cls = app.activityInfo(name)?.targetActivity ?: name
+        val ai = app.activityInfo(cls)
+        val stub = VineStubs.pick(maxOf(VineHost.slot, 0), cls, translucent(app, ai))
+        val ownTask = VineSettings.load(VineStore(VineHost.app), app.clone.id).ownTask
+        val plan = VineFlags.plan(intent.flags, ai?.launchMode ?: 0, ownTask, fromActivity, stub.exact)
+        if (plan.finishOthers) finishScreens()
+        return stubIntent(stub.name, app.clone.id, cls, Intent(intent).setClassName(pkg, name)).apply {
+            flags = plan.flags
         }
+    }
+
+    /** Stands in for CLEAR_TASK when the clone shares the Phone app's task. */
+    private fun finishScreens() {
+        // Taken now, so the screen about to be opened is not in the list
+        val old = synchronized(screens) { screens.mapNotNull { it.get() } }
+        Handler(Looper.getMainLooper()).post { old.forEach { if (!it.isFinishing) it.finish() } }
+    }
+
+    /** Dialog style screens need a see-through stub, or the screen behind them turns black. */
+    private fun translucent(app: VineApp, ai: ActivityInfo?): Boolean = try {
+        val res = ai?.themeResource?.takeIf { it != 0 } ?: app.info.theme
+        if (res == 0) false else {
+            val theme = app.resources.newTheme().apply { applyStyle(res, true) }
+            val a = theme.obtainStyledAttributes(
+                intArrayOf(android.R.attr.windowIsTranslucent, android.R.attr.windowIsFloating),
+            )
+            val yes = a.getBoolean(0, false) || a.getBoolean(1, false)
+            a.recycle()
+            yes
+        }
+    } catch (t: Throwable) {
+        false
     }
 
     private fun guestOf(who: Context?): VineApp? {

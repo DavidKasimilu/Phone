@@ -65,7 +65,7 @@ public class VineInstrumentation extends Instrumentation {
 
     public ActivityResult execStartActivity(Context who, IBinder contextThread, IBinder token,
                                             Activity target, Intent intent, int requestCode, Bundle options) {
-        Intent rewritten = VineLaunch.rewrite(who, intent);
+        Intent rewritten = VineLaunch.rewrite(who, intent, target != null);
         try {
             if (startWithActivity == null) {
                 startWithActivity = Instrumentation.class.getDeclaredMethod("execStartActivity",
@@ -84,7 +84,7 @@ public class VineInstrumentation extends Instrumentation {
 
     public ActivityResult execStartActivity(Context who, IBinder contextThread, IBinder token,
                                             String target, Intent intent, int requestCode, Bundle options) {
-        Intent rewritten = VineLaunch.rewrite(who, intent);
+        Intent rewritten = VineLaunch.rewrite(who, intent, target != null);
         try {
             if (startWithString == null) {
                 startWithString = Instrumentation.class.getDeclaredMethod("execStartActivity",
@@ -94,6 +94,31 @@ public class VineInstrumentation extends Instrumentation {
             }
             return (ActivityResult) startWithString.invoke(orig, who, contextThread, token, target,
                     rewritten, requestCode, options);
+        } catch (InvocationTargetException e) {
+            throw sneaky(e.getCause() != null ? e.getCause() : e);
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @Override
+    public void callActivityOnNewIntent(Activity activity, Intent intent) {
+        super.callActivityOnNewIntent(activity, VineLaunch.unwrap(intent));
+    }
+
+    /** startActivities(): without this the whole list leaves the clone. */
+    public void execStartActivities(Context who, IBinder contextThread, IBinder token,
+                                    Activity target, Intent[] intents, Bundle options) {
+        Intent[] rewritten = new Intent[intents.length];
+        for (int i = 0; i < intents.length; i++) {
+            // Only the first one can start from outside a screen; the rest stack on top of it
+            rewritten[i] = VineLaunch.rewrite(who, intents[i], target != null || i > 0);
+        }
+        try {
+            Method m = Instrumentation.class.getDeclaredMethod("execStartActivities",
+                    Context.class, IBinder.class, IBinder.class, Activity.class, Intent[].class, Bundle.class);
+            m.setAccessible(true);
+            m.invoke(orig, who, contextThread, token, target, rewritten, options);
         } catch (InvocationTargetException e) {
             throw sneaky(e.getCause() != null ? e.getCause() : e);
         } catch (ReflectiveOperationException e) {

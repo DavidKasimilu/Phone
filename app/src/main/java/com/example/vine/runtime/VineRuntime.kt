@@ -114,6 +114,7 @@ object VineRuntime {
                 nativeLibraryDir = nat.dir.path
                 this.dataDir = sandbox.path
                 uid = Process.myUid()
+                sharedLibraryFiles = sharedLibraries(pm, clone.pkg) ?: base.sharedLibraryFiles
             }
             val acts = pi?.activities?.onEach { it.applicationInfo = ai }?.associateBy { it.name } ?: emptyMap()
             val provs = pi?.providers?.onEach { it.applicationInfo = ai }?.toList() ?: emptyList()
@@ -131,7 +132,9 @@ object VineRuntime {
             check(withDex.isNotEmpty()) { "no dex code" }
             val parent = host.classLoader.parent ?: ClassLoader.getSystemClassLoader()
             val lib = if (nat.abi != null) nat.dir.path else null
-            val cl = PathClassLoader(withDex.joinToString(":") { it.path }, lib, parent)
+            // uses-library jars (org.apache.http.legacy, maps ...) sit outside the apk
+            val code = withDex.map { it.path } + info.sharedLibraryFiles.orEmpty().filter { File(it).canRead() }
+            val cl = PathClassLoader(code.joinToString(":"), lib, parent)
             val appCls = info.className ?: "android.app.Application"
             Class.forName(appCls, false, cl)
             // The launcher is often an <activity-alias>; load the real screen it points to
@@ -163,6 +166,14 @@ object VineRuntime {
         val app = VineApp(clone, info, loader, res, guest, context, nat.abi, apks, parsed.activities, parsed.providers, parsed.services, launcher)
         synchronized(this) { loaded[clone.id] = app }
         return app
+    }
+
+    /** Only the installed app's record lists these; an archive parse does not. */
+    private fun sharedLibraries(pm: PackageManager, pkg: String): Array<String>? = try {
+        @Suppress("DEPRECATION")
+        pm.getApplicationInfo(pkg, PackageManager.GET_SHARED_LIBRARY_FILES).sharedLibraryFiles
+    } catch (_: PackageManager.NameNotFoundException) {
+        null
     }
 
     private fun assetNames(r: Resources): String = try {

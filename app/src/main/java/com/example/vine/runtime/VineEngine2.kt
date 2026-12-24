@@ -96,9 +96,7 @@ object VineEngine2 {
     /** Turns "open Vine's placeholder" into "open the clone's real screen" for engine 2 clones. */
     private fun rewriteTransaction(tx: Any?) {
         if (tx == null) return
-        val callbacks = tx.javaClass.getDeclaredMethod("getCallbacks").apply { isAccessible = true }
-            .invoke(tx) as? List<*> ?: return
-        for (item in callbacks) {
+        for (item in transactionItems(tx)) {
             if (item == null || item.javaClass.name != "android.app.servertransaction.LaunchActivityItem") continue
             val intentField = item.javaClass.getDeclaredField("mIntent").apply { isAccessible = true }
             val infoField = item.javaClass.getDeclaredField("mInfo").apply { isAccessible = true }
@@ -120,10 +118,26 @@ object VineEngine2 {
             val copy = ActivityInfo(activityInfo).apply { applicationInfo = e2 }
             synchronized(byPackage) { byPackage[vine.guest.pkg] = vine }
             vine.engine2 = true
+            stub.component?.className?.let { VineStubs.remember(cls, it) }
             intentField.set(item, inner)
             infoField.set(item, copy)
             VineReports.append(VineStore(VineHost.app), cloneId, "boot.txt", "engine2 launch -> $cls")
         }
+    }
+
+    /** Android 14 lists the launch in getCallbacks(); newer versions use getTransactionItems(). */
+    private fun transactionItems(tx: Any): List<Any?> {
+        var found = false
+        for (name in arrayOf("getTransactionItems", "getCallbacks")) {
+            val m = tx.javaClass.declaredMethods.firstOrNull { it.name == name && it.parameterTypes.isEmpty() }
+                ?: continue
+            found = true
+            m.isAccessible = true
+            val list = m.invoke(tx) as? List<*>
+            if (!list.isNullOrEmpty()) return list
+        }
+        if (!found) Log.e(TAG, "engine 2: unknown launch transaction, using engine 1")
+        return emptyList()
     }
 
     /**
@@ -141,8 +155,10 @@ object VineEngine2 {
             val thread = at.getDeclaredMethod("currentActivityThread").apply { isAccessible = true }.invoke(null)
             val compatClass = Class.forName("android.content.res.CompatibilityInfo")
             val compat = compatClass.getDeclaredField("DEFAULT_COMPATIBILITY_INFO").apply { isAccessible = true }.get(null)
-            val loadedApk = at.getDeclaredMethod("getPackageInfoNoCheck", ApplicationInfo::class.java, compatClass)
-                .apply { isAccessible = true }.invoke(thread, infoFor(vine), compat)!!
+            // The CompatibilityInfo argument exists on some Android versions only
+            val getInfo = at.declaredMethods.first { it.name == "getPackageInfoNoCheck" }.apply { isAccessible = true }
+            val getArgs = getInfo.parameterTypes.map { if (it == ApplicationInfo::class.java) infoFor(vine) else compat }
+            val loadedApk = getInfo.invoke(thread, *getArgs.toTypedArray())!!
             val instrumentation = at.getDeclaredMethod("getInstrumentation").apply { isAccessible = true }.invoke(thread)
             loadedApk.javaClass.getDeclaredMethod(
                 "makeApplication", Boolean::class.javaPrimitiveType, Instrumentation::class.java,

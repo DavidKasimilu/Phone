@@ -11,6 +11,7 @@ import android.content.res.Resources
 import android.os.Process
 import android.util.Log
 import com.example.vine.VineClone
+import com.example.vine.VineSettings
 import com.example.vine.VineStore
 import dalvik.system.PathClassLoader
 import org.lsposed.hiddenapibypass.HiddenApiBypass
@@ -114,7 +115,9 @@ object VineRuntime {
                 nativeLibraryDir = nat.dir.path
                 this.dataDir = sandbox.path
                 uid = Process.myUid()
-                sharedLibraryFiles = sharedLibraries(pm, clone.pkg) ?: base.sharedLibraryFiles
+                if (VineSettings.load(store, clone.id).engine2) {
+                    sharedLibraryFiles = sharedLibraries(pm, clone.pkg) ?: base.sharedLibraryFiles
+                }
             }
             val acts = pi?.activities?.onEach { it.applicationInfo = ai }?.associateBy { it.name } ?: emptyMap()
             val provs = pi?.providers?.onEach { it.applicationInfo = ai }?.toList() ?: emptyList()

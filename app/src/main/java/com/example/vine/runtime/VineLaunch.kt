@@ -86,7 +86,11 @@ object VineLaunch {
             VineSystemHooks.installPackageManagerGuard(clone.pkg)
         }
         return try {
-            VineRuntime.load(ctx, store, clone, fresh = false) { VineHost.logStep(store, clone, it) }
+            val app = VineRuntime.load(ctx, store, clone, fresh = false) { VineHost.logStep(store, clone, it) }
+            app.beta = VineSettings.load(store, clone.id).engine2
+            if (app.beta) VineIdentity.install(app)
+            boot(cloneId, if (app.beta) "mode: bolt on" else "mode: plain")
+            app
         } catch (t: Throwable) {
             null
         }
@@ -179,7 +183,7 @@ object VineLaunch {
                 ?: g.info.theme.takeIf { it != 0 }
                 ?: android.R.style.Theme_DeviceDefault
             activity.setTheme(theme)
-            if (ai != null && ai.softInputMode != 0) activity.window.setSoftInputMode(ai.softInputMode)
+            if (app.beta && ai != null && ai.softInputMode != 0) activity.window.setSoftInputMode(ai.softInputMode)
 
             if (ai != null && ai.labelRes != 0) {
                 runCatching { activity.title = g.resources.getString(ai.labelRes) }
@@ -277,7 +281,13 @@ object VineLaunch {
         if (intent == null) return null
         val app = guestOf(who) ?: return intent
         val pkg = app.guest.pkg
-        val comp = intent.component
+        var comp = intent.component
+        // A screen asked for by package only must not open the installed app
+        if (app.beta && comp == null && intent.getPackage() == pkg) {
+            comp = VineHost.app.packageManager.resolveActivity(intent, 0)?.activityInfo
+                ?.let { ComponentName(pkg, it.name) }
+            if (comp == null) return Intent(intent).setPackage(hostPkg)
+        }
         val name: String = if (comp != null) {
             if (comp.packageName != pkg) return intent
             comp.className
@@ -290,6 +300,10 @@ object VineLaunch {
         }
         // Even a screen Vine does not recognise stays inside the clone, so it can never open the
         // real installed app by accident
+        if (!app.beta) {
+            return stubIntent(stubName(maxOf(VineHost.slot, 0)), app.clone.id, name, Intent(intent).setClassName(pkg, name))
+                .apply { flags = intent.flags and Intent.FLAG_ACTIVITY_NO_ANIMATION }
+        }
         val cls = app.activityInfo(name)?.targetActivity ?: name
         val ai = app.activityInfo(cls)
         val stub = VineStubs.pick(maxOf(VineHost.slot, 0), cls, translucent(app, ai))

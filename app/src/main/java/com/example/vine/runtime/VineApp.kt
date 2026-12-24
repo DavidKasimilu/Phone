@@ -32,6 +32,8 @@ class VineApp(
     val loader: ClassLoader get() = guest.loader
     val resources: Resources get() = guest.resources
     @Volatile var engine2 = false
+    /** The bolt icon: stub pool, launch flags and identity layer. Off = the plain launch path. */
+    @Volatile var beta = false
 
     val application: Application? get() = guest.application
     val providerInstances = ArrayList<ContentProvider>()
@@ -77,6 +79,7 @@ class VineApp(
                 pi.applicationInfo = info
                 p.attachInfo(context, pi)
                 providerInstances += p
+                if (beta) VineIdentity.registerProvider(this, p, pi)
             } catch (t: Throwable) {
                 // A broken provider should not stop the app from starting
                 Log.w("Vine", "provider ${pi.name} failed", t)

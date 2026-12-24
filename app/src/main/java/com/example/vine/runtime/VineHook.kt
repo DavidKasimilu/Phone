@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Message
 import android.util.Log
+import com.example.vine.VineStore
 
 /** Swaps the process Instrumentation for VineInstrumentation so clone screens can be created. */
 object VineHook {
@@ -52,6 +53,8 @@ object VineHook {
             when {
                 app != null -> {
                     waiting = transaction
+                    // Shows in the clone's log that this version of the early start is installed
+                    VineReports.append(VineStore(VineHost.app), app.clone.id, "boot.txt", "early start v2")
                     // Queued first: the app can see a screen is waiting, as on a normal cold start
                     handler.sendMessage(Message.obtain(msg))
                     VineLaunch.ensureApplication(app)

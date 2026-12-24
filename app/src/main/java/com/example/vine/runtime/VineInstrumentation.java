@@ -55,6 +55,7 @@ public class VineInstrumentation extends Instrumentation {
     @Override
     public void callActivityOnCreate(Activity activity, Bundle icicle) {
         VineLaunch.prepare(activity);
+        useCloneClasses(activity, icicle);
         try {
             super.callActivityOnCreate(activity, icicle);
         } catch (Resources.NotFoundException e) {
@@ -74,7 +75,16 @@ public class VineInstrumentation extends Instrumentation {
     @Override
     public void callActivityOnCreate(Activity activity, Bundle icicle, PersistableBundle persistentState) {
         VineLaunch.prepare(activity);
+        useCloneClasses(activity, icicle);
         super.callActivityOnCreate(activity, icicle, persistentState);
+    }
+
+    /**
+     * A screen reopened by Android gets its saved state back, which holds the clone's own objects.
+     * Android looks for their classes in the Phone app unless told otherwise, and the screen crashes.
+     */
+    private static void useCloneClasses(Activity activity, Bundle state) {
+        if (state != null) state.setClassLoader(activity.getClass().getClassLoader());
     }
 
     public ActivityResult execStartActivity(Context who, IBinder contextThread, IBinder token,

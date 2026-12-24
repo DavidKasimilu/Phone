@@ -3,6 +3,7 @@ package com.example.vine.runtime
 import android.content.ComponentName
 import android.os.IBinder
 import android.util.Log
+import com.example.vine.VineStore
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -16,6 +17,7 @@ import java.lang.reflect.Proxy
 object VineBinder {
     private val services = arrayOf(
         "appwidget", "notification", "shortcut", "alarm", "audio", "location", "clipboard", "usagestats", "appops",
+        "connectivity", "wifi", "power",
     )
     private var installed = false
 
@@ -57,6 +59,7 @@ object VineBinder {
                 try {
                     call(service, m, args)
                 } catch (e: SecurityException) {
+                    note("refused " + name + "." + m.name + (if (named) ", retried" else "") + ": " + e.message)
                     if (!named) throw e
                     val renamed: Array<Any?> = args.map {
                         when {
@@ -75,6 +78,15 @@ object VineBinder {
             }) as IBinder
         val cache = manager.getDeclaredField("sCache").apply { isAccessible = true }.get(null)
         (cache as MutableMap<String, IBinder>)[name] = binder
+    }
+
+    private val noted = HashSet<String>()
+
+    /** Each different refusal once, so the clone's log shows what Android turned down. */
+    private fun note(line: String) {
+        val id = VineHost.currentClone ?: return
+        synchronized(noted) { if (noted.size >= 20 || !noted.add(line)) return }
+        VineReports.append(VineStore(VineHost.app), id, "swallowed.txt", line)
     }
 
     private fun call(target: Any, m: Method, args: Array<Any?>): Any? = try {

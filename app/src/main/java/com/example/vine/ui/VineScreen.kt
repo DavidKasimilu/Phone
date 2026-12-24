@@ -18,6 +18,11 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import com.example.vine.CloneSettings
 import androidx.compose.foundation.Image
+import androidx.compose.material3.Switch
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -358,95 +363,191 @@ private fun PickerTile(app: InstalledApp, progress: Float?, enabled: Boolean, on
     }
 }
 
-/** Icon-only action sheet for a clone: open (phase 3), rename, delete (tap twice). */
+private val DangerRed = Color(0xFFD32F2F)
+private val WarnAmber = Color(0xFFF9A825)
+
+private fun copyText(ctx: android.content.Context, text: String) {
+    ctx.getSystemService(android.content.ClipboardManager::class.java)
+        ?.setPrimaryClip(android.content.ClipData.newPlainText("vine", text))
+    Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
+}
+
+/** One line of the clone menu: icon, name, and whatever belongs at its end. */
+@Composable
+private fun MenuRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    name: String,
+    tint: Color = LocalContentColor.current,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    end: @Composable () -> Unit = {},
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled, onClick = onClick).alpha(if (enabled) 1f else 0.4f)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(16.dp))
+        Text(name, color = tint, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        end()
+    }
+}
+
+@Composable
+private fun CopyButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(Icons.Filled.ContentCopy, "Copy report", tint = VineGreen, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** The menu of a clone: a named list. Rows that have a report carry a copy icon. */
 @Composable
 private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     var renaming by rememberSaveable(clone.id) { mutableStateOf(false) }
-    var armed by rememberSaveable(clone.id) { mutableStateOf(false) }
+    var deleteArmed by rememberSaveable(clone.id) { mutableStateOf(false) }
+    var clearArmed by rememberSaveable(clone.id) { mutableStateOf(false) }
     var name by rememberSaveable(clone.id) { mutableStateOf(clone.label) }
-    var deepArmed by rememberSaveable(clone.id) { mutableStateOf(false) }
+    var s by remember(clone.id) { mutableStateOf(vm.settings(clone.id)) }
+    val running by vm.running.collectAsState()
+    val busy by vm.busy.collectAsState()
+    val probe by vm.probe.collectAsState()
+    val isRunning = clone.id in running
+    val refreshing = busy?.first == clone.pkg
+    val test = probe?.takeIf { it.cloneId == clone.id }
+    val hasLogs = remember(clone.id, isRunning, test?.running, clearArmed) {
+        listOf("boot.txt", "report.txt", "crash.txt", "swallowed.txt", "anr.txt")
+            .any { java.io.File(vm.store.cloneDir(clone.id), it).exists() }
+    }
+    val icon = remember(clone.id) {
+        BitmapFactory.decodeFile(vm.store.iconFile(clone.id).absolutePath)?.asImageBitmap()
+    }
+
+    fun update(n: CloneSettings) {
+        s = n
+        vm.saveSettings(clone.id, n)
+    }
+    val copyLogs = {
+        vm.collectLogs(clone.id) { raw ->
+            copyText(ctx, "Vine logs: " + clone.label + "\n" + raw.ifBlank { "no logs yet" })
+        }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(
-                Modifier.padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp)) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (icon != null) Image(icon, null, Modifier.size(44.dp).clip(RoundedCornerShape(11.dp)))
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text(clone.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (isRunning) "Running" else "Not running",
+                            color = if (isRunning) VineGreen else Color.Gray,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+
                 if (renaming) {
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it.take(40) },
                         singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = {
                             vm.rename(clone.id, name)
                             onDismiss()
                         }),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        IconButton(onClick = { renaming = false }) { Icon(Icons.Filled.Close, null) }
-                        IconButton(
-                            onClick = {
-                                vm.rename(clone.id, name)
-                                onDismiss()
-                            },
-                            colors = IconButtonDefaults.iconButtonColors(containerColor = VineGreen, contentColor = Color.White),
-                        ) { Icon(Icons.Filled.Check, null) }
-                    }
-                } else {
-                    Text(clone.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        // Opens the clone inside the Phone app (Android 14 only for now)
-                        IconButton(
-                            onClick = {
-                                vm.open(clone) { intent ->
-                                    if (intent != null) ctx.startActivity(intent)
-                                    onDismiss()
-                                }
-                            },
-                            enabled = VineEngine.runtimeSupported,
-                            modifier = Modifier.size(52.dp),
-                            colors = IconButtonDefaults.iconButtonColors(
-                                containerColor = VineGreen,
-                                contentColor = Color.White,
-                                disabledContainerColor = VineGreen.copy(alpha = 0.25f),
-                                disabledContentColor = Color.White,
-                            ),
-                        ) { Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(28.dp)) }
-                        IconButton(onClick = { renaming = true }) { Icon(Icons.Filled.Edit, null) }
-                        // Safe test: load code + resources only
-                        IconButton(onClick = { vm.probe(clone, deep = false) }) { Icon(Icons.Filled.Science, null) }
-                        // Copy the clone's launch report and last crash trace
-                        IconButton(onClick = {
-                            vm.collectLogs(clone.id) { raw ->
-                                val text = raw.ifBlank { "no logs yet" }
-                                val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                                cm?.setPrimaryClip(android.content.ClipData.newPlainText("vine", "Vine logs: " + clone.label + "\n" + text))
-                                Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
-                            }
-                        }) { Icon(Icons.Filled.BugReport, null) }
-                        IconButton(
-                            onClick = {
-                                if (armed) {
-                                    vm.delete(clone.id)
-                                    onDismiss()
-                                } else {
-                                    armed = true
-                                }
-                            },
-                            colors = if (armed) {
-                                IconButtonDefaults.iconButtonColors(containerColor = Color(0xFFD32F2F), contentColor = Color.White)
-                            } else {
-                                IconButtonDefaults.iconButtonColors()
-                            },
-                        ) { Icon(Icons.Filled.Delete, null) }
-                    }
-                    ProbePanel(vm, clone.label, clone.id)
-                    ManageRow(vm, clone)
-                    SettingsRow(vm, clone)
+                    MenuRow(Icons.Filled.Check, "Save name", VineGreen, onClick = {
+                        vm.rename(clone.id, name)
+                        onDismiss()
+                    })
+                    MenuRow(Icons.Filled.Close, "Cancel", onClick = { renaming = false })
+                    return@Column
                 }
+
+                MenuRow(Icons.Filled.PlayArrow, "Open", VineGreen, VineEngine.runtimeSupported, onClick = {
+                    vm.open(clone) { intent ->
+                        if (intent != null) ctx.startActivity(intent)
+                        onDismiss()
+                    }
+                })
+                MenuRow(Icons.Filled.Stop, "Stop", enabled = isRunning, onClick = { vm.stop(clone) })
+                MenuRow(Icons.Filled.Edit, "Rename", onClick = { renaming = true })
+
+                HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                MenuRow(Icons.Filled.Science, "Test loading", onClick = { vm.probe(clone, deep = false) }) {
+                    if (test?.running == true) {
+                        CircularProgressIndicator(Modifier.size(18.dp), color = VineGreen, strokeWidth = 2.dp)
+                    } else if (test != null) {
+                        CopyButton { copyText(ctx, test.report.text(clone.label)) }
+                    }
+                }
+                ProbePanel(vm, clone.id)
+                MenuRow(Icons.Filled.BugReport, "Logs", enabled = hasLogs, onClick = { copyLogs() }) {
+                    if (hasLogs) CopyButton { copyLogs() }
+                }
+
+                HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                val direction = when (s.orientation) {
+                    1 -> Icons.Filled.StayCurrentPortrait to "Portrait"
+                    2 -> Icons.Filled.StayCurrentLandscape to "Landscape"
+                    else -> Icons.Filled.ScreenRotation to "Auto"
+                }
+                MenuRow(direction.first, "Screen direction", onClick = { update(s.copy(orientation = (s.orientation + 1) % 3)) }) {
+                    Text(direction.second, color = VineGreen, modifier = Modifier.padding(end = 4.dp))
+                }
+                MenuRow(Icons.Filled.Fullscreen, "Full screen", onClick = { update(s.copy(fullscreen = !s.fullscreen)) }) {
+                    Switch(checked = s.fullscreen, onCheckedChange = { update(s.copy(fullscreen = it)) })
+                }
+                MenuRow(Icons.Filled.Visibility, "Keep screen on", onClick = { update(s.copy(keepAwake = !s.keepAwake)) }) {
+                    Switch(checked = s.keepAwake, onCheckedChange = { update(s.copy(keepAwake = it)) })
+                }
+                MenuRow(Icons.Filled.Layers, "Separate window", onClick = { update(s.copy(ownTask = !s.ownTask)) }) {
+                    Switch(checked = s.ownTask, onCheckedChange = { update(s.copy(ownTask = it)) })
+                }
+                // Applies on the next start, so a running clone is stopped
+                val bolt = {
+                    vm.stop(clone)
+                    update(s.copy(engine2 = !s.engine2))
+                }
+                MenuRow(Icons.Filled.Bolt, "Extra compatibility", if (s.engine2) WarnAmber else LocalContentColor.current, onClick = bolt) {
+                    Switch(checked = s.engine2, onCheckedChange = { bolt() })
+                }
+
+                HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                MenuRow(Icons.Filled.Refresh, "Update app files", enabled = busy == null, onClick = { vm.refresh(clone) }) {
+                    if (refreshing) {
+                        CircularProgressIndicator(
+                            progress = { busy?.second ?: 0f },
+                            color = VineGreen,
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                }
+                MenuRow(
+                    Icons.Filled.CleaningServices,
+                    if (clearArmed) "Tap again to clear data" else "Clear data",
+                    if (clearArmed) WarnAmber else LocalContentColor.current,
+                    onClick = {
+                        if (clearArmed) vm.clearData(clone)
+                        clearArmed = !clearArmed
+                    },
+                )
+                MenuRow(Icons.Filled.Delete, if (deleteArmed) "Tap again to delete" else "Delete", DangerRed, onClick = {
+                    if (deleteArmed) {
+                        vm.delete(clone.id)
+                        onDismiss()
+                    } else {
+                        deleteArmed = true
+                    }
+                })
             }
         }
     }
@@ -461,109 +562,23 @@ private fun probeIcon(id: ProbeId) = when (id) {
     ProbeId.APP -> Icons.Filled.Apps
 }
 
-/** One icon per load stage: green ok, red failed, grey not run. Copy icon puts the full report on the clipboard. */
+/** One icon per load stage under "Test loading": green ok, red failed, grey not run. */
 @Composable
-private fun ProbePanel(vm: VineViewModel, label: String, cloneId: String) {
+private fun ProbePanel(vm: VineViewModel, cloneId: String) {
     val state by vm.probe.collectAsState()
     val ui = state?.takeIf { it.cloneId == cloneId } ?: return
-    val ctx = LocalContext.current
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.padding(start = 50.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         ProbeId.values().forEach { id ->
             val step = ui.report.steps.firstOrNull { it.id == id }
             val tint = when (step?.ok) {
                 true -> VineGreen
-                false -> Color(0xFFD32F2F)
+                false -> DangerRed
                 null -> Color.Gray.copy(alpha = 0.4f)
             }
-            Icon(probeIcon(id), null, tint = tint, modifier = Modifier.size(22.dp))
-        }
-        if (ui.running) {
-            CircularProgressIndicator(Modifier.size(18.dp), color = VineGreen, strokeWidth = 2.dp)
-        } else {
-            IconButton(
-                onClick = {
-                    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("vine", ui.report.text(label)))
-                    Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
-                },
-                modifier = Modifier.size(32.dp),
-            ) { Icon(Icons.Filled.ContentCopy, null, modifier = Modifier.size(18.dp)) }
-        }
-    }
-}
-
-/** Stop the running clone, refresh its app files from the original, or wipe its data (tap twice). */
-@Composable
-private fun ManageRow(vm: VineViewModel, clone: VineClone) {
-    val running by vm.running.collectAsState()
-    val busy by vm.busy.collectAsState()
-    var clearArmed by rememberSaveable(clone.id) { mutableStateOf(false) }
-    val isRunning = clone.id in running
-    val refreshing = busy?.first == clone.pkg
-    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { vm.stop(clone) }, enabled = isRunning) { Icon(Icons.Filled.Stop, null) }
-        if (refreshing) {
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    progress = { busy?.second ?: 0f },
-                    color = VineGreen,
-                    modifier = Modifier.size(24.dp),
-                    strokeWidth = 2.dp,
-                )
-            }
-        } else {
-            IconButton(onClick = { vm.refresh(clone) }, enabled = busy == null) { Icon(Icons.Filled.Refresh, null) }
-        }
-        IconButton(
-            onClick = {
-                if (clearArmed) {
-                    clearArmed = false
-                    vm.clearData(clone)
-                } else {
-                    clearArmed = true
-                }
-            },
-            colors = if (clearArmed) {
-                IconButtonDefaults.iconButtonColors(containerColor = Color(0xFFF9A825), contentColor = Color.White)
-            } else {
-                IconButtonDefaults.iconButtonColors()
-            },
-        ) { Icon(Icons.Filled.CleaningServices, null) }
-    }
-}
-
-/** Per-game choices, applied the next time one of its screens opens: direction, fullscreen, keep awake. */
-@Composable
-private fun SettingsRow(vm: VineViewModel, clone: VineClone) {
-    var s by remember(clone.id) { mutableStateOf(vm.settings(clone.id)) }
-    fun update(n: CloneSettings) {
-        s = n
-        vm.saveSettings(clone.id, n)
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { update(s.copy(orientation = (s.orientation + 1) % 3)) }) {
-            when (s.orientation) {
-                1 -> Icon(Icons.Filled.StayCurrentPortrait, null, tint = VineGreen)
-                2 -> Icon(Icons.Filled.StayCurrentLandscape, null, tint = VineGreen)
-                else -> Icon(Icons.Filled.ScreenRotation, null)
-            }
-        }
-        IconButton(onClick = { update(s.copy(fullscreen = !s.fullscreen)) }) {
-            if (s.fullscreen) Icon(Icons.Filled.FullscreenExit, null, tint = VineGreen) else Icon(Icons.Filled.Fullscreen, null)
-        }
-        IconButton(onClick = { update(s.copy(keepAwake = !s.keepAwake)) }) {
-            if (s.keepAwake) Icon(Icons.Filled.Visibility, null, tint = VineGreen) else Icon(Icons.Filled.VisibilityOff, null)
-        }
-        // Own window: the game gets its own task, so quitting cannot close the Phone app
-        IconButton(onClick = { update(s.copy(ownTask = !s.ownTask)) }) {
-            Icon(Icons.Filled.Layers, null, tint = if (s.ownTask) VineGreen else LocalContentColor.current)
-        }
-        // Engine 2 (experimental): Android loads the clone like an installed app. Applies on the next start.
-        IconButton(onClick = {
-            vm.stop(clone)
-            update(s.copy(engine2 = !s.engine2))
-        }) {
-            Icon(Icons.Filled.Bolt, null, tint = if (s.engine2) Color(0xFFF9A825) else LocalContentColor.current)
+            Icon(probeIcon(id), id.name, tint = tint, modifier = Modifier.size(20.dp))
         }
     }
 }

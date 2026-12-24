@@ -260,6 +260,7 @@ object VineLaunch {
             var fixed = VineResAdopt.scan(activity, Activity::class.java, g.resources, hostApk)
             if (VineResAdopt.adopt(activity.resources, g.resources, hostApk)) fixed++
             if (VineResAdopt.adopt(activity.layoutInflater.context.resources, g.resources, hostApk)) fixed++
+            fixed += VineResAdopt.adoptWrappers(g.loader, g.resources, hostApk)
             if (fixed > 0) {
                 VineReports.append(
                     VineStore(VineHost.app), g.cloneId, "swallowed.txt",

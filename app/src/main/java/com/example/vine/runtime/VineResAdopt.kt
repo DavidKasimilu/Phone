@@ -39,6 +39,29 @@ object VineResAdopt {
         }
     }
 
+    /** Every Resources object alive in this process; Android keeps a weak list of them. */
+    fun live(): List<Resources> = try {
+        val set = Resources::class.java.getDeclaredField("sResourcesHistory")
+            .apply { isAccessible = true }.get(null) as Set<*>
+        synchronized(set) { set.filterIsInstance<Resources>() }
+    } catch (t: Throwable) {
+        Log.w("Vine", "resource list unavailable", t)
+        emptyList()
+    }
+
+    /**
+     * Apps such as WhatsApp wrap Resources in a class of their own, built while the screen is being
+     * attached and held where a field scan cannot find it. Only the clone's own classes are touched.
+     */
+    fun adoptWrappers(clone: ClassLoader, guest: Resources, hostApk: String): Int {
+        val framework = Resources::class.java.classLoader
+        val phone = VineResAdopt::class.java.classLoader
+        return live().count { r ->
+            val owner = r.javaClass.classLoader
+            owner !== framework && owner !== phone && r.javaClass != Resources::class.java && adopt(r, guest, hostApk)
+        }
+    }
+
     /** Looks through the fields of [target] (and its clone-side superclasses) for Resources or Context holders. */
     fun scan(target: Any, stopAt: Class<*>, guest: Resources, hostApk: String): Int {
         var fixed = 0

@@ -127,6 +127,9 @@ object VineHost {
             out.append("\ninstalled app resources: " + read(this.app.packageManager.getResourcesForApplication(installed)))
             out.append("\ninstalled splits: " + installed.splitSourceDirs?.joinToString { java.io.File(it).name })
         }
+        VineResAdopt.live().filter { it.javaClass != android.content.res.Resources::class.java }.take(8).forEach {
+            out.append("\nwrapper " + it.javaClass.name + ": " + read(it))
+        }
         return out.append('\n').toString()
     }
 

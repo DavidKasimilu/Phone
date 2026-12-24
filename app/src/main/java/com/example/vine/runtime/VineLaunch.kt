@@ -131,7 +131,7 @@ object VineLaunch {
         }
     }
 
-    private fun ensureApplication(app: VineApp) {
+    internal fun ensureApplication(app: VineApp) {
         if (app.application != null) return
         val store = VineStore(VineHost.app)
         try {

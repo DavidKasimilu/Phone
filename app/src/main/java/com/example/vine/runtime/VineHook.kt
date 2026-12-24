@@ -2,6 +2,10 @@ package com.example.vine.runtime
 
 import android.app.Instrumentation
 import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Message
+import android.util.Log
 
 /** Swaps the process Instrumentation for VineInstrumentation so clone screens can be created. */
 object VineHook {
@@ -17,5 +21,57 @@ object VineHook {
         val current = field.get(thread) as Instrumentation
         if (current !is VineInstrumentation) field.set(thread, VineInstrumentation(current))
         installed = true
+        if (VineHost.slot >= 0) {
+            try {
+                installEarlyStart(atClass, thread!!)
+            } catch (t: Throwable) {
+                Log.w("Vine", "early start not installed", t)
+            }
+        }
+    }
+
+    /**
+     * Instagram and Facebook finish part of their setup between their Application starting and
+     * their first screen opening. Android starts an installed app's Application before it handles
+     * the launch request, so do the same here: put the request back in the queue, start the
+     * Application, and let the screen open when its turn comes again.
+     */
+    private fun installEarlyStart(atClass: Class<*>, thread: Any) {
+        val handler = atClass.getDeclaredField("mH").apply { isAccessible = true }.get(thread) as Handler
+        val field = Handler::class.java.getDeclaredField("mCallback").apply { isAccessible = true }
+        val previous = field.get(handler) as Handler.Callback?
+        val launch = Class.forName("android.app.ActivityThread\$H")
+            .getDeclaredField("EXECUTE_TRANSACTION").apply { isAccessible = true }.getInt(null)
+        field.set(handler, Handler.Callback { msg ->
+            val app = if (msg.what == launch) msg.obj?.let { needingEarlyStart(it) } else null
+            if (app == null) {
+                previous?.handleMessage(msg) ?: false
+            } else {
+                // Queued first: the app can see a screen is waiting, as on a normal cold start
+                handler.sendMessage(Message.obtain(msg))
+                VineLaunch.ensureApplication(app)
+                true
+            }
+        })
+    }
+
+    /** The clone this launch request opens, if its Application must be started first. */
+    private fun needingEarlyStart(transaction: Any): VineApp? = try {
+        VineEngine2.transactionItems(transaction)
+            .filterNotNull()
+            .filter { it.javaClass.name == "android.app.servertransaction.LaunchActivityItem" }
+            .firstNotNullOfOrNull { item ->
+                val intent = item.javaClass.getDeclaredField("mIntent")
+                    .apply { isAccessible = true }.get(item) as? Intent
+                intent?.getStringExtra(VineLaunch.X_CLONE)
+            }
+            ?.let { VineLaunch.ensureLoaded(it) }
+            ?.takeIf { app ->
+                app.beta && app.application == null &&
+                    (app.clone.pkg.startsWith("com.instagram.") || app.clone.pkg.startsWith("com.facebook."))
+            }
+    } catch (t: Throwable) {
+        Log.w("Vine", "early start skipped", t)
+        null
     }
 }

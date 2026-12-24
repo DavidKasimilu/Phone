@@ -126,7 +126,7 @@ object VineEngine2 {
     }
 
     /** Android 14 lists the launch in getCallbacks(); newer versions use getTransactionItems(). */
-    private fun transactionItems(tx: Any): List<Any?> {
+    internal fun transactionItems(tx: Any): List<Any?> {
         var found = false
         for (name in arrayOf("getTransactionItems", "getCallbacks")) {
             val m = tx.javaClass.declaredMethods.firstOrNull { it.name == name && it.parameterTypes.isEmpty() }

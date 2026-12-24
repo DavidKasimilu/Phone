@@ -17,7 +17,7 @@ import java.lang.reflect.Proxy
 object VineBinder {
     private val services = arrayOf(
         "appwidget", "notification", "shortcut", "alarm", "audio", "location", "clipboard", "usagestats", "appops",
-        "connectivity", "wifi", "power",
+        "connectivity", "wifi", "power", "content", "account",
     )
     private var installed = false
 
@@ -34,6 +34,10 @@ object VineBinder {
             }
         }
         // Cached by Android on first use; make it ask again so it receives the wrapped one
+        runCatching {
+            android.content.ContentResolver::class.java.getDeclaredField("sContentService")
+                .apply { isAccessible = true }.set(null, null)
+        }
         runCatching {
             android.app.NotificationManager::class.java.getDeclaredField("sService")
                 .apply { isAccessible = true }.set(null, null)
@@ -60,6 +64,9 @@ object VineBinder {
                     call(service, m, args)
                 } catch (e: SecurityException) {
                     note("refused " + name + "." + m.name + (if (named) ", retried" else "") + ": " + e.message)
+                    // Accounts and sync belong to the installed app's signature: the clone is told
+                    // "no" instead of crashing on the refusal
+                    if (name == "content" || name == "account") return@InvocationHandler empty(m.returnType)
                     if (!named) throw e
                     val renamed: Array<Any?> = args.map {
                         when {

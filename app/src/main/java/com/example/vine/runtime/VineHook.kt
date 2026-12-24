@@ -42,15 +42,34 @@ object VineHook {
         val previous = field.get(handler) as Handler.Callback?
         val launch = Class.forName("android.app.ActivityThread\$H")
             .getDeclaredField("EXECUTE_TRANSACTION").apply { isAccessible = true }.getInt(null)
+        // Set while a launch request waits its second turn. Requests that arrive in between are
+        // about a screen that does not exist yet, so they are kept back and replayed after it.
+        var waiting: Any? = null
+        val held = ArrayList<Message>()
         field.set(handler, Handler.Callback { msg ->
-            val app = if (msg.what == launch) msg.obj?.let { needingEarlyStart(it) } else null
-            if (app == null) {
-                previous?.handleMessage(msg) ?: false
-            } else {
-                // Queued first: the app can see a screen is waiting, as on a normal cold start
-                handler.sendMessage(Message.obtain(msg))
-                VineLaunch.ensureApplication(app)
-                true
+            val transaction = if (msg.what == launch) msg.obj else null
+            val app = if (transaction != null && waiting == null) needingEarlyStart(transaction) else null
+            when {
+                app != null -> {
+                    waiting = transaction
+                    // Queued first: the app can see a screen is waiting, as on a normal cold start
+                    handler.sendMessage(Message.obtain(msg))
+                    VineLaunch.ensureApplication(app)
+                    true
+                }
+                transaction != null && waiting === transaction -> {
+                    waiting = null
+                    handler.dispatchMessage(Message.obtain(msg))
+                    val later = ArrayList(held)
+                    held.clear()
+                    later.forEach { handler.dispatchMessage(it) }
+                    true
+                }
+                transaction != null && waiting != null -> {
+                    held.add(Message.obtain(msg))
+                    true
+                }
+                else -> previous?.handleMessage(msg) ?: false
             }
         })
     }

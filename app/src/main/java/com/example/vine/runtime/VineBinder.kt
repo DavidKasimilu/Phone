@@ -20,7 +20,7 @@ import java.lang.reflect.Proxy
 object VineBinder {
     private val services = arrayOf(
         "appwidget", "notification", "shortcut", "alarm", "audio", "location", "clipboard", "usagestats", "appops",
-        "connectivity", "wifi", "power", "content", "account",
+        "connectivity", "wifi", "power", "content", "account", "autofill",
     )
     private var installed = false
 
@@ -63,6 +63,14 @@ object VineBinder {
             val args: Array<Any?> = a ?: emptyArray()
             // Android cannot read the clone's icons and layouts, and a bad notification kills the app
             icons?.clean(args)
+            // Autofill never answers about a screen named after the clone, and the app freezes
+            // waiting for it. So it is told the Phone app's name from the start.
+            if (name == "autofill") {
+                for (i in args.indices) {
+                    val screen = args[i] as? ComponentName ?: continue
+                    if (screen.packageName == guest) args[i] = ComponentName(host, screen.className)
+                }
+            }
             val named = args.any { it == guest || (it as? ComponentName)?.packageName == guest }
             if (named && name == "appwidget") {
                 empty(m.returnType)

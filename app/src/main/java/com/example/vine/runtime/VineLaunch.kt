@@ -353,6 +353,13 @@ object VineLaunch {
         val stub = VineStubs.pick(maxOf(VineHost.slot, 0), cls, translucent(app, ai))
         val ownTask = VineSettings.load(VineStore(VineHost.app), app.clone.id).ownTask
         val plan = VineFlags.plan(intent.flags, ai?.launchMode ?: 0, ownTask, fromActivity, stub.exact)
+        if (app.engine2) {
+            VineScreenTrace.note(
+                app.clone.id,
+                "open " + cls.substringAfterLast('.') + " flags=0x" + Integer.toHexString(intent.flags) +
+                    " used=0x" + Integer.toHexString(plan.flags) + (if (plan.finishOthers) " closing the others" else ""),
+            )
+        }
         if (plan.finishOthers) finishScreens()
         return stubIntent(stub.name, app.clone.id, cls, Intent(intent).setClassName(pkg, name)).apply {
             flags = plan.flags

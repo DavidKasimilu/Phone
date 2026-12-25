@@ -182,6 +182,51 @@ private sealed class FmDialog {
 // File manager: real folders, real files, real changes
 // ---------------------------------------------------------------------------------------------
 
+/** "Free 13GB of 64GB" for the phone's own storage, as the Settings app counts it. */
+private fun storageSummary(context: Context): String = try {
+    fun fileSystem(): Pair<Long, Long> {
+        val fs = android.os.StatFs(Environment.getDataDirectory().path)
+        return fs.availableBytes to fs.totalBytes
+    }
+    // Android 8 and later report the phone's advertised size (64GB), not only the part left for files
+    val (free, total) = if (android.os.Build.VERSION.SDK_INT >= 26) {
+        try {
+            val stats = context.getSystemService(android.app.usage.StorageStatsManager::class.java)
+            val uuid = android.os.storage.StorageManager.UUID_DEFAULT
+            stats.getFreeBytes(uuid) to stats.getTotalBytes(uuid)
+        } catch (_: Exception) {
+            fileSystem()
+        }
+    } else {
+        fileSystem()
+    }
+    fun gb(bytes: Long): String {
+        val value = bytes / 1_000_000_000.0
+        return if (value < 10) String.format(java.util.Locale.US, "%.1fGB", value)
+        else "${kotlin.math.round(value).toLong()}GB"
+    }
+    "Free ${gb(free)} of ${gb(total)}"
+} catch (_: Exception) {
+    ""
+}
+
+/** Read again whenever [key] changes, so it follows deletes, copies and finished downloads. */
+@Composable
+private fun StorageLabel(key: Any?) {
+    val context = LocalContext.current
+    var text by remember { mutableStateOf("") }
+    LaunchedEffect(key) { text = withContext(Dispatchers.IO) { storageSummary(context) } }
+    if (text.isNotEmpty()) {
+        Text(
+            text,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 6.dp).testTag("storage_free_label")
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FileManagerScreen(
@@ -297,31 +342,34 @@ fun FileManagerScreen(
                 IconButton(onClick = { if (atTop) onClose() else current.parentFile?.let { current = it } }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "Up", tint = MaterialTheme.colorScheme.onSurface)
                 }
-                Row(
-                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState(Int.MAX_VALUE)),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val rel = current.absolutePath.removePrefix(storageRoot.absolutePath)
-                    val parts = rel.split('/').filter { it.isNotEmpty() }
-                    Text(
-                        "Storage",
-                        color = if (parts.isEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { current = storageRoot }.padding(6.dp)
-                    )
-                    var walk = storageRoot
-                    parts.forEachIndexed { i, part ->
-                        walk = File(walk, part)
-                        val target = walk
-                        Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState(Int.MAX_VALUE)),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val rel = current.absolutePath.removePrefix(storageRoot.absolutePath)
+                        val parts = rel.split('/').filter { it.isNotEmpty() }
                         Text(
-                            part,
-                            color = if (i == parts.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                            "Storage",
+                            color = if (parts.isEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
                             style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { current = target }.padding(6.dp)
+                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { current = storageRoot }.padding(6.dp)
                         )
+                        var walk = storageRoot
+                        parts.forEachIndexed { i, part ->
+                            walk = File(walk, part)
+                            val target = walk
+                            Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                part,
+                                color = if (i == parts.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { current = target }.padding(6.dp)
+                            )
+                        }
                     }
+                    StorageLabel(entries)
                 }
                 Box {
                     IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, "Menu", tint = MaterialTheme.colorScheme.onSurface) }
@@ -649,7 +697,10 @@ fun DownloadsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MaterialTheme.colorScheme.onSurface) }
-            Text("Downloads", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Downloads", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 6.dp))
+                StorageLabel(items.map { it.id to it.state })
+            }
             IconButton(onClick = {
                 onShowInFiles(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath)
             }) { Icon(Icons.Filled.FolderOpen, "Open folder", tint = MaterialTheme.colorScheme.onSurface) }

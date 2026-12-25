@@ -216,6 +216,7 @@ object VineEngine2 {
         val real = app.baseContext
         g.resources = real.resources
         useHostCallerName(vine, real)
+        runCatching { VineScreenTrace.install(vine.clone.id, app) }
         try {
             val field = ContextWrapper::class.java.getDeclaredField("mBase").apply { isAccessible = true }
             field.set(app, VineContext(real, g, real.resources))

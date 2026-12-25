@@ -12,8 +12,9 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
+import com.example.vine.VineStore
 import java.lang.reflect.Proxy
-import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ConcurrentHashMap
 
 /** Runs a clone's own services inside the clone process, without involving Android's service manager. */
 object VineServices {
@@ -28,59 +29,85 @@ object VineServices {
     private val live = HashMap<String, Rec>()
     private val main = Handler(Looper.getMainLooper())
 
-    private fun <T> onMain(block: () -> T): T {
-        if (Looper.myLooper() == Looper.getMainLooper()) return block()
-        var result: Result<T>? = null
-        val latch = CountDownLatch(1)
-        main.post {
-            result = runCatching(block)
-            latch.countDown()
+    /** Connections bound here. Readable from any thread, so unbind can answer without waiting. */
+    private val bound: MutableSet<ServiceConnection> = ConcurrentHashMap.newKeySet()
+
+    /**
+     * Services run on the main thread, and the caller is never made to wait for that, as with
+     * Android's own startService and bindService. Waiting here froze Instagram: the main thread
+     * needed something the waiting thread was still holding.
+     */
+    private fun onMain(app: VineApp, what: String, block: () -> Unit) {
+        val task = Runnable {
+            try {
+                block()
+            } catch (t: Throwable) {
+                Log.w("Vine", "service $what failed", t)
+                VineReports.append(
+                    VineStore(VineHost.app), app.clone.id, "swallowed.txt",
+                    "service " + what + " failed:\n" + Log.getStackTraceString(t).take(900),
+                )
+            }
         }
-        latch.await()
-        return result!!.getOrThrow()
+        if (Looper.myLooper() == Looper.getMainLooper()) task.run() else main.post(task)
     }
 
-    fun start(app: VineApp, cls: String, intent: Intent): ComponentName? = onMain {
-        val rec = obtain(app, cls) ?: return@onMain null
-        rec.started = true
-        rec.svc.onStartCommand(intent, 0, ++rec.startId)
-        ComponentName(app.guest.pkg, cls)
+    fun start(app: VineApp, cls: String, intent: Intent): ComponentName {
+        onMain(app, "start $cls") {
+            val rec = obtain(app, cls) ?: return@onMain
+            rec.started = true
+            rec.svc.onStartCommand(intent, 0, ++rec.startId)
+        }
+        return ComponentName(app.guest.pkg, cls)
     }
 
-    fun stop(app: VineApp, cls: String): Boolean = onMain {
-        val rec = live[app.clone.id + "/" + cls] ?: return@onMain false
-        rec.started = false
-        destroyIfIdle(rec)
-        true
+    fun stop(app: VineApp, cls: String): Boolean {
+        onMain(app, "stop $cls") {
+            val rec = live[app.clone.id + "/" + cls] ?: return@onMain
+            rec.started = false
+            destroyIfIdle(rec)
+        }
+        return true
     }
 
-    fun bind(app: VineApp, cls: String, intent: Intent, conn: ServiceConnection): Boolean = onMain {
-        val rec = obtain(app, cls) ?: return@onMain false
-        val cn = ComponentName(app.guest.pkg, cls)
-        if (rec.bindIntent == null) {
-            rec.bindIntent = intent
-            rec.binder = rec.svc.onBind(intent)
+    fun bind(app: VineApp, cls: String, intent: Intent, conn: ServiceConnection): Boolean {
+        bound.add(conn)
+        onMain(app, "bind $cls") {
+            // Unbound again before its turn came
+            if (conn !in bound) return@onMain
+            val rec = obtain(app, cls) ?: return@onMain
+            val cn = ComponentName(app.guest.pkg, cls)
+            if (rec.bindIntent == null) {
+                rec.bindIntent = intent
+                rec.binder = rec.svc.onBind(intent)
+            }
+            rec.conns[conn] = cn
+            val b = rec.binder
+            main.post {
+                if (conn in bound) {
+                    if (b != null) conn.onServiceConnected(cn, b)
+                    else if (Build.VERSION.SDK_INT >= 28) conn.onNullBinding(cn)
+                }
+            }
         }
-        rec.conns[conn] = cn
-        val b = rec.binder
-        main.post {
-            if (b != null) conn.onServiceConnected(cn, b)
-            else if (Build.VERSION.SDK_INT >= 28) conn.onNullBinding(cn)
-        }
-        true
+        return true
     }
 
     /** True when the connection belonged to one of our services. */
-    fun unbind(conn: ServiceConnection): Boolean = onMain {
-        val rec = live.values.firstOrNull { it.conns.containsKey(conn) } ?: return@onMain false
-        rec.conns.remove(conn)
-        if (rec.conns.isEmpty()) {
-            rec.svc.onUnbind(rec.bindIntent)
-            rec.bindIntent = null
-            rec.binder = null
-            destroyIfIdle(rec)
+    fun unbind(conn: ServiceConnection): Boolean {
+        if (!bound.remove(conn)) return false
+        val task = Runnable {
+            val rec = live.values.firstOrNull { it.conns.containsKey(conn) } ?: return@Runnable
+            rec.conns.remove(conn)
+            if (rec.conns.isEmpty()) {
+                runCatching { rec.svc.onUnbind(rec.bindIntent) }
+                rec.bindIntent = null
+                rec.binder = null
+                destroyIfIdle(rec)
+            }
         }
-        true
+        if (Looper.myLooper() == Looper.getMainLooper()) task.run() else main.post(task)
+        return true
     }
 
     private fun destroyIfIdle(rec: Rec) {

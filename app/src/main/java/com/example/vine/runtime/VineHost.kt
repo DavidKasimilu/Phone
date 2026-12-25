@@ -208,7 +208,7 @@ object VineHost {
         // Any SDK refused by the system purely because of the clone's package identity
         val identityMessages = arrayOf(
             "does not belong to uid", "Permission Denial", "not a member of uid",
-            "Unknown calling package", "cannot schedule job", "Attempt to change component state",
+            "Unknown calling package", "not in UID", "cannot schedule job", "Attempt to change component state",
         )
         if (security && chain.any { c -> identityMessages.any { c.message?.contains(it) == true } }) return true
         return chain.any { c -> c.stackTrace.take(8).any { isGoogleFrame(it) } }

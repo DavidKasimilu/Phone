@@ -16,9 +16,23 @@ object VineExit {
             if (list.isEmpty()) "" else "== exits\n" + list.joinToString("\n") { i ->
                 i.processName + " reason=" + reason(i.reason) + " status=" + i.status + " " +
                     (i.description ?: "") + " " + (System.currentTimeMillis() - i.timestamp) / 1000 + "s ago"
-            }
+            } + nativeCrash(list)
         } catch (t: Throwable) {
             ""
+        }
+    }
+
+    /** The stack of the newest native crash of a clone process. Android 12 and newer keep it. */
+    private fun nativeCrash(list: List<ApplicationExitInfo>): String {
+        if (Build.VERSION.SDK_INT < 31) return ""
+        val exit = list.firstOrNull {
+            it.reason == ApplicationExitInfo.REASON_CRASH_NATIVE && it.processName.contains(":v")
+        } ?: return ""
+        return try {
+            val data = exit.traceInputStream?.use { it.readBytes() } ?: return ""
+            "\n== native crash " + exit.processName + "\n" + VineTombstone.describe(data)
+        } catch (t: Throwable) {
+            "\n== native crash\nnot read: " + t.message
         }
     }
 

@@ -3,7 +3,10 @@ package com.example.vine.runtime
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import com.example.vine.VineSettings
 import com.example.vine.VineStore
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.InvocationTargetException
@@ -16,6 +19,20 @@ import java.lang.reflect.Proxy
  */
 object VineScreenTrace {
     @Volatile private var hooked = false
+
+    /** The clone's open screens, oldest first. Main thread only. */
+    private val open = ArrayList<Activity>()
+
+    /**
+     * Without Separate window the clone shares the Phone app's task, so "send me to the
+     * background" would take the whole Phone app with it and bring the clone back on reopening.
+     * Closing the clone's screens leaves the person in the Phone app instead.
+     */
+    private fun leaveClone() {
+        Handler(Looper.getMainLooper()).post {
+            open.asReversed().toList().forEach { it.finish() }
+        }
+    }
 
     fun note(cloneId: String, line: String) {
         runCatching {
@@ -31,18 +48,23 @@ object VineScreenTrace {
             private fun seen(what: String, a: Activity) =
                 note(cloneId, what + " " + a.javaClass.simpleName + "@" + Integer.toHexString(System.identityHashCode(a)))
 
-            override fun onActivityCreated(a: Activity, state: Bundle?) = seen(
-                "created root=" + a.isTaskRoot + " action=" + a.intent?.action +
-                    " categories=" + a.intent?.categories + " restored=" + (state != null),
-                a,
-            )
+            override fun onActivityCreated(a: Activity, state: Bundle?) {
+                open.add(a)
+                seen(
+                    "created root=" + a.isTaskRoot + " action=" + a.intent?.action +
+                        " categories=" + a.intent?.categories + " restored=" + (state != null),
+                    a,
+                )
+            }
             override fun onActivityStarted(a: Activity) {}
             override fun onActivityResumed(a: Activity) = seen("shown", a)
             override fun onActivityPaused(a: Activity) = seen("paused finishing=" + a.isFinishing, a)
             override fun onActivityStopped(a: Activity) {}
             override fun onActivitySaveInstanceState(a: Activity, out: Bundle) {}
-            override fun onActivityDestroyed(a: Activity) =
+            override fun onActivityDestroyed(a: Activity) {
+                open.remove(a)
                 seen("destroyed finishing=" + a.isFinishing + " configChange=" + a.isChangingConfigurations, a)
+            }
         })
         try {
             traceCloses(cloneId)
@@ -72,6 +94,12 @@ object VineScreenTrace {
             if (m.name.startsWith("finish") || m.name == "moveActivityTaskToBack") {
                 val from = Throwable().stackTrace.drop(1).take(18).joinToString("\n") { "  at $it" }
                 note(cloneId, "asked: " + m.name + "\n" + from)
+            }
+            if (m.name == "moveActivityTaskToBack" &&
+                !VineSettings.load(VineStore(VineHost.app), cloneId).ownTask
+            ) {
+                leaveClone()
+                return@InvocationHandler true
             }
             try {
                 m.invoke(real, *(a ?: emptyArray()))

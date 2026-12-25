@@ -113,6 +113,15 @@ object VineEngine2 {
             val inner = VineLaunch.pendingIntent(stub.getLongExtra(VineLaunch.X_TOKEN, -1L))
                 ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             inner.setClassName(vine.guest.pkg, cls)
+            // Sharing the Phone app's window, this screen sits on top of Vine's. Apps (Instagram)
+            // close a launcher screen that finds itself in that position, taking it for a second
+            // copy of themselves, so it is not presented as a launcher start.
+            if (!VineSettings.load(VineStore(VineHost.app), cloneId).ownTask &&
+                inner.action == Intent.ACTION_MAIN && inner.hasCategory(Intent.CATEGORY_LAUNCHER)
+            ) {
+                inner.removeCategory(Intent.CATEGORY_LAUNCHER)
+                inner.action = null
+            }
 
             val e2 = infoFor(vine)
             val copy = ActivityInfo(activityInfo).apply { applicationInfo = e2 }

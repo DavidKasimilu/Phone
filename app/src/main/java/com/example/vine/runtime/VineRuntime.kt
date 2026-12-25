@@ -118,6 +118,12 @@ object VineRuntime {
                 if (VineSettings.load(store, clone.id).engine2) {
                     sharedLibraryFiles = sharedLibraries(pm, clone.pkg) ?: base.sharedLibraryFiles
                 }
+                // Android took the old Apache HTTP classes out of its core. An app that still uses
+                // them asks for this jar in its manifest, which reading the apk alone does not
+                // act on, so every clone gets it (Instagram aborts on its first request without).
+                val apache = "/system/framework/org.apache.http.legacy.jar"
+                val libs = sharedLibraryFiles.orEmpty()
+                if (apache !in libs && File(apache).exists()) sharedLibraryFiles = arrayOf(*libs, apache)
             }
             val acts = pi?.activities?.onEach { it.applicationInfo = ai }?.associateBy { it.name } ?: emptyMap()
             val provs = pi?.providers?.onEach { it.applicationInfo = ai }?.toList() ?: emptyList()

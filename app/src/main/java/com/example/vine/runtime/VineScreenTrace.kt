@@ -31,7 +31,11 @@ object VineScreenTrace {
             private fun seen(what: String, a: Activity) =
                 note(cloneId, what + " " + a.javaClass.simpleName + "@" + Integer.toHexString(System.identityHashCode(a)))
 
-            override fun onActivityCreated(a: Activity, state: Bundle?) = seen("created", a)
+            override fun onActivityCreated(a: Activity, state: Bundle?) = seen(
+                "created root=" + a.isTaskRoot + " action=" + a.intent?.action +
+                    " categories=" + a.intent?.categories + " restored=" + (state != null),
+                a,
+            )
             override fun onActivityStarted(a: Activity) {}
             override fun onActivityResumed(a: Activity) = seen("shown", a)
             override fun onActivityPaused(a: Activity) = seen("paused finishing=" + a.isFinishing, a)

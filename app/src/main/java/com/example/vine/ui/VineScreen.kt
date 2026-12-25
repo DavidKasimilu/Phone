@@ -366,7 +366,7 @@ private fun PickerTile(app: InstalledApp, progress: Float?, enabled: Boolean, on
 private val DangerRed = Color(0xFFD32F2F)
 private val WarnAmber = Color(0xFFF9A825)
 
-private fun copyText(ctx: android.content.Context, text: String) {
+internal fun copyText(ctx: android.content.Context, text: String) {
     ctx.getSystemService(android.content.ClipboardManager::class.java)
         ?.setPrimaryClip(android.content.ClipData.newPlainText("vine", text))
     Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
@@ -418,7 +418,7 @@ private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> U
     val refreshing = busy?.first == clone.pkg
     val test = probe?.takeIf { it.cloneId == clone.id }
     val hasLogs = remember(clone.id, isRunning, test?.running, clearArmed) {
-        listOf("boot.txt", "report.txt", "crash.txt", "swallowed.txt", "anr.txt")
+        listOf("boot.txt", "report.txt", "crash.txt", "swallowed.txt", "screens.txt", "start.txt", "anr.txt")
             .any { java.io.File(vm.store.cloneDir(clone.id), it).exists() }
     }
     val icon = remember(clone.id) {
@@ -429,10 +429,9 @@ private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> U
         s = n
         vm.saveSettings(clone.id, n)
     }
-    val copyLogs = {
-        vm.collectLogs(clone.id) { raw ->
-            copyText(ctx, "Vine logs: " + clone.label + "\n" + raw.ifBlank { "no logs yet" })
-        }
+    var logText by remember(clone.id) { mutableStateOf<String?>(null) }
+    val showLogs = {
+        vm.collectLogs(clone.id) { logText = it }
     }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -489,8 +488,8 @@ private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> U
                     }
                 }
                 ProbePanel(vm, clone.id)
-                MenuRow(Icons.Filled.BugReport, "Logs", enabled = hasLogs, onClick = { copyLogs() }) {
-                    if (hasLogs) CopyButton { copyLogs() }
+                MenuRow(Icons.Filled.BugReport, "Logs", enabled = hasLogs, onClick = { showLogs() }) {
+                    if (hasLogs) CopyButton { showLogs() }
                 }
 
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
@@ -551,6 +550,7 @@ private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> U
             }
         }
     }
+    logText?.let { VineLogViewer(clone.label, it, onDismiss = { logText = null }) }
 }
 
 private fun probeIcon(id: ProbeId) = when (id) {

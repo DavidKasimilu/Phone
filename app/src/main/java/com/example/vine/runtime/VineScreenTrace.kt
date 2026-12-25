@@ -48,7 +48,12 @@ object VineScreenTrace {
         }
     }
 
-    /** Every finish() goes to Android through one object, so it is watched there. */
+    /**
+     * Every finish() goes to Android through one object, so it is watched there. No public API
+     * reports who called finish(), and Android may refuse this private one: install() catches
+     * that and writes it to screens.txt, so the lint error that stops the build is silenced here.
+     */
+    @android.annotation.SuppressLint("BlockedPrivateApi", "PrivateApi", "DiscouragedPrivateApi")
     @Synchronized
     private fun traceCloses(cloneId: String) {
         if (hooked) return

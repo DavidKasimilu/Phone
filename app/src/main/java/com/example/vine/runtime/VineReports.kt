@@ -37,10 +37,11 @@ object VineReports {
         file(store, id, "swallowed.txt").delete()
         file(store, id, "boot.txt").delete()
         file(store, id, "anr.txt").delete()
+        file(store, id, "start.txt").delete()
     }
 
     fun read(store: VineStore, id: String): String =
-        listOf("boot.txt", "report.txt", "crash.txt", "swallowed.txt", "anr.txt").mapNotNull { n ->
+        listOf("boot.txt", "report.txt", "crash.txt", "swallowed.txt", "start.txt", "anr.txt").mapNotNull { n ->
             file(store, id, n).takeIf { it.exists() }?.readText()?.let { "== $n\n$it" }
         }.joinToString("\n")
 }

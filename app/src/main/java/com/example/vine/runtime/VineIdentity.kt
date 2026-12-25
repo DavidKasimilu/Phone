@@ -1,5 +1,6 @@
 package com.example.vine.runtime
 
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.ContentProvider
 import android.content.Context
@@ -136,7 +137,19 @@ object VineIdentity {
                     if (intent.getPackage() == pkg) args[i] = Intent(intent).setPackage(host)
                 }
             }
-            forward(real, m, args)
+            val answer = forward(real, m, args)
+            // Android lists this process under the Phone app's name. An app that reads that takes
+            // itself for one of its side processes and skips its main setup.
+            if (m.name == "getRunningAppProcesses") {
+                (answer as? List<*>)?.forEach {
+                    val p = it as? ActivityManager.RunningAppProcessInfo ?: return@forEach
+                    if (p.pid == Process.myPid()) {
+                        p.processName = pkg
+                        p.pkgList = arrayOf(pkg)
+                    }
+                }
+            }
+            answer
         })
         field.set(singleton, proxy)
     }

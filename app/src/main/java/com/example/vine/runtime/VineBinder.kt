@@ -91,7 +91,7 @@ object VineBinder {
                         when {
                             it == guest -> host
                             it is ComponentName && it.packageName == guest -> ComponentName(host, it.className)
-                            else -> it
+                            else -> fresh(it)
                         }
                     }.toTypedArray()
                     call(service, m, renamed)
@@ -104,6 +104,16 @@ object VineBinder {
             }) as IBinder
         val cache = manager.getDeclaredField("sCache").apply { isAccessible = true }.get(null)
         (cache as MutableMap<String, IBinder>)[name] = binder
+    }
+
+    /**
+     * Android's list wrappers can be sent only once, and the refused call already sent this one,
+     * so the retry needs a new wrapper around the same list.
+     */
+    private fun fresh(arg: Any?): Any? {
+        if (arg == null || !arg.javaClass.name.endsWith("ParceledListSlice")) return arg
+        val list = arg.javaClass.getMethod("getList").invoke(arg)
+        return arg.javaClass.getConstructor(List::class.java).newInstance(list)
     }
 
     private fun answerRefused(args: Array<Any?>, error: SecurityException) {

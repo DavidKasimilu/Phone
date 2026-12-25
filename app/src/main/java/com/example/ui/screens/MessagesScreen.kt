@@ -451,6 +451,30 @@ fun AppAlertsDrawerOverlay(
         val drawerListState = androidx.compose.foundation.lazy.rememberLazyListState()
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         val closeDistance = with(androidx.compose.ui.platform.LocalDensity.current) { 96.dp.toPx() }
+        fun listAtTop() = drawerListState.firstVisibleItemIndex == 0 &&
+            drawerListState.firstVisibleItemScrollOffset == 0
+
+        // The content eases into place a moment behind the panel
+        val entrance = remember { androidx.compose.animation.core.Animatable(0f) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            entrance.animateTo(
+                1f,
+                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
+            )
+        }
+
+        // Clear all: let the cards fade away, then leave the drawer
+        var clearing by remember { mutableStateOf(false) }
+        val clearAllAndClose: () -> Unit = {
+            if (!clearing) {
+                clearing = true
+                onClearAllNotifications()
+                scope.launch {
+                    kotlinx.coroutines.delay(320)
+                    currentClose()
+                }
+            }
+        }
 
         suspend fun settle(velocityY: Float) {
             val flung = velocityY < -1200f && pullY < -12f
@@ -472,6 +496,10 @@ fun AppAlertsDrawerOverlay(
                 var downAccum = 0f
 
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    // Extended view: an upward swipe steps back first, so the list must not scroll with it
+                    if (finger.down && (finger.steppedBack || (expandedNow && available.y < 0f && listAtTop()))) {
+                        return Offset(0f, available.y)
+                    }
                     if (finger.down && pullY < 0f && available.y != 0f) {
                         val next = (pullY + available.y).coerceIn(-heightPx, 0f)
                         val used = next - pullY
@@ -485,6 +513,11 @@ fun AppAlertsDrawerOverlay(
                     if (!finger.down) return Offset.Zero
                     if (available.y < 0f) {
                         downAccum = 0f
+                        if (expandedNow) {
+                            togglesExpanded = false
+                            finger.steppedBack = true
+                            return Offset(0f, available.y)
+                        }
                         val next = (pullY + available.y).coerceIn(-heightPx, 0f)
                         val used = next - pullY
                         pullY = next
@@ -502,6 +535,8 @@ fun AppAlertsDrawerOverlay(
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
                     downAccum = 0f
+                    // The swipe that hid the brightness bar ends there, without flinging the list
+                    if (finger.steppedBack) return available
                     if (pullY < 0f) {
                         settle(available.y)
                         return available
@@ -515,11 +550,17 @@ fun AppAlertsDrawerOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { heightPx = it.height.toFloat().coerceAtLeast(1f) }
-                .graphicsLayer { translationY = pullY }
+                .graphicsLayer {
+                    translationY = pullY
+                    // Fades a little as it is pushed away
+                    alpha = 1f - (-pullY / heightPx).coerceIn(0f, 1f) * 0.45f
+                }
                 // Watches whether a finger is down. Never consumes anything, so it cannot steal a tap.
                 .pointerInput(Unit) {
                     val expandDistance = 64.dp.toPx()
+                    val stepBackDistance = 40.dp.toPx()
                     awaitPointerEventScope {
+                        var startX = 0f
                         var startY = 0f
                         var expandedByThisDrag = false
                         while (true) {
@@ -528,18 +569,29 @@ fun AppAlertsDrawerOverlay(
                             val down = event.changes.any { it.pressed }
                             if (down && !finger.down) {
                                 // a new gesture begins
+                                startX = change?.position?.x ?: 0f
                                 startY = change?.position?.y ?: 0f
                                 expandedByThisDrag = false
+                                finger.steppedBack = false
                             }
                             finger.down = down
                             // Swipe down again while the list is at the top: show every control and the brightness bar.
                             // Watched here (observing only) so it never depends on who consumed the scroll.
-                            if (down && change != null && !expandedNow && !expandedByThisDrag && pullY == 0f) {
-                                val atTop = drawerListState.firstVisibleItemIndex == 0 &&
-                                    drawerListState.firstVisibleItemScrollOffset == 0
-                                if (atTop && change.position.y - startY > expandDistance) {
+                            if (down && change != null && !expandedNow && !expandedByThisDrag &&
+                                !finger.steppedBack && pullY == 0f
+                            ) {
+                                if (listAtTop() && change.position.y - startY > expandDistance) {
                                     togglesExpanded = true
                                     expandedByThisDrag = true
+                                }
+                            }
+                            // Swipe up in the extended view: back one step, hiding the brightness bar.
+                            // The next swipe up leaves the drawer.
+                            if (down && change != null && expandedNow && !expandedByThisDrag && listAtTop()) {
+                                val up = startY - change.position.y
+                                if (up > stepBackDistance && up > kotlin.math.abs(change.position.x - startX)) {
+                                    togglesExpanded = false
+                                    finger.steppedBack = true
                                 }
                             }
                         }
@@ -553,7 +605,10 @@ fun AppAlertsDrawerOverlay(
                         onDragEnd = { scope.launch { settle(0f) } },
                         onDragCancel = { scope.launch { settle(0f) } },
                         onVerticalDrag = { change, dy ->
-                            if (dy < 0f || pullY < 0f) {
+                            if (finger.steppedBack || (expandedNow && dy < 0f)) {
+                                // Stepping back, not leaving: the drawer stays where it is
+                                change.consume()
+                            } else if (dy < 0f || pullY < 0f) {
                                 change.consume()
                                 pullY = (pullY + dy).coerceIn(-heightPx, 0f)
                             } else if (!expandedNow) {
@@ -582,7 +637,7 @@ fun AppAlertsDrawerOverlay(
                         }
                     },
                     onDismissNotification = onDismissNotification,
-                    onClearAll = onClearAllNotifications,
+                    onClearAll = clearAllAndClose,
                     onOpenAppDetailsSettings = onOpenAppDetailsSettings,
                     onSimulateSms = onSimulateSms,
                     onSimulateCall = onSimulateCall,
@@ -596,6 +651,10 @@ fun AppAlertsDrawerOverlay(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .graphicsLayer {
+                            alpha = entrance.value.coerceIn(0f, 1f)
+                            translationY = (1f - entrance.value) * -28.dp.toPx()
+                        }
                         .nestedScroll(pullConnection)
                 )
             }
@@ -606,6 +665,8 @@ fun AppAlertsDrawerOverlay(
 /** Tracks whether a finger is currently down, without ever touching the touch events. */
 private class FingerState {
     @Volatile var down: Boolean = false
+    /** This gesture already hid the brightness bar, so the rest of it does nothing. */
+    @Volatile var steppedBack: Boolean = false
 }
 
 @Composable

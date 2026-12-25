@@ -84,6 +84,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -410,7 +411,18 @@ fun QuickTogglesPanel(
             .testTag("quick_toggles_card")
     ) {
         // Brightness: a single rounded bar you can tap or drag. Only when the shade is extended.
-        AnimatedVisibility(visible = tilesExpanded) {
+        val barSpring = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntSize>(
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+        )
+        AnimatedVisibility(
+            visible = tilesExpanded,
+            enter = androidx.compose.animation.expandVertically(barSpring) +
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60)) +
+                androidx.compose.animation.scaleIn(initialScale = 0.94f),
+            exit = androidx.compose.animation.shrinkVertically(barSpring) +
+                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140)) +
+                androidx.compose.animation.scaleOut(targetScale = 0.94f)
+        ) {
             Column {
                 BrightnessBar(
                     level = ((brightnessLevel - 0.05f) / 0.95f).coerceIn(0f, 1f),
@@ -470,12 +482,16 @@ fun QuickTogglesPanel(
             )
         }
 
+        val arrowTurn by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (tilesExpanded) 180f else 0f,
+            label = "arrowTurn"
+        )
         Box(
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (tilesExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                imageVector = Icons.Filled.ExpandMore,
                 contentDescription = if (tilesExpanded) "Show less" else "Show more",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
@@ -483,6 +499,7 @@ fun QuickTogglesPanel(
                     .clip(CircleShape)
                     .clickable { onExpandedChange(!tilesExpanded) }
                     .padding(6.dp)
+                    .rotate(arrowTurn)
                     .testTag("toggle_more_tiles")
             )
         }

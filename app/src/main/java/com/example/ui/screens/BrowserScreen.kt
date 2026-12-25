@@ -44,6 +44,10 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -180,6 +184,7 @@ object BrowserWebViewPool {
     }
 
     fun remove(tabId: String) {
+        BrowserPopups.closeFor(tabId)
         thumbnails.remove(tabId)
         ready.remove(tabId)
         desktop.remove(tabId)
@@ -776,57 +781,14 @@ fun BrowserScreen(
                                         fileChooserParams: FileChooserParams?
                                     ): Boolean = InAppPicker.fromChooser(fileChooserParams, filePathCallback)
 
-                                    // window.open / target=_blank becomes a new tab
+                                    // window.open: sign-in windows stay linked to this page, plain links become tabs
                                     override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?): Boolean {
                                         val msg = resultMsg ?: return false
-                                        val transport = msg.obj as? WebView.WebViewTransport ?: return false
-                                        val temp = WebView(ctx)
-                                        temp.settings.javaScriptEnabled = true
-                                        temp.settings.domStorageEnabled = true
-                                        temp.settings.userAgentString = mobileUserAgent(ctx)
-                                        CookieManager.getInstance().setAcceptThirdPartyCookies(temp, true)
-                                        var finished = false
-                                        fun finish(openUrl: String?) {
-                                            if (finished) return
-                                            finished = true
-                                            if (openUrl != null) latestOpenTab(openUrl)
-                                            temp.post {
-                                                try {
-                                                    temp.stopLoading()
-                                                    temp.destroy()
-                                                } catch (_: Exception) {
-                                                }
-                                            }
-                                        }
-                                        // A link that is really a file: download it, and do NOT open an empty tab for it
-                                        temp.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-                                            PageDownloads.handle(ctx, null, url, userAgent, contentDisposition, mimeType)
-                                            finish(null)
-                                        }
-                                        temp.webViewClient = object : WebViewClient() {
-                                            override fun shouldOverrideUrlLoading(v: WebView?, request: WebResourceRequest?): Boolean {
-                                                val scheme = request?.url?.scheme?.lowercase().orEmpty()
-                                                return scheme != "http" && scheme != "https"
-                                            }
-
-                                            // First real content on screen: this is a page, so it becomes a tab
-                                            override fun onPageCommitVisible(v: WebView?, url: String?) {
-                                                if (!url.isNullOrBlank() && url != "about:blank") finish(url)
-                                            }
-
-                                            override fun onPageFinished(v: WebView?, url: String?) {
-                                                if (!url.isNullOrBlank() && url != "about:blank") finish(url)
-                                            }
-
-                                            override fun onReceivedError(v: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-                                                if (request?.isForMainFrame == true) finish(request?.url?.toString())
-                                            }
-                                        }
-                                        // A window that never navigates anywhere is cleaned up
-                                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ finish(null) }, 20_000L)
-                                        transport.webView = temp
-                                        msg.sendToTarget()
-                                        return true
+                                        val opener = view ?: return false
+                                        return BrowserPopups.open(
+                                            ctx, tabId, opener, isDialog,
+                                            BrowserWebViewPool.appliedDesktop(tabId) == true, msg
+                                        ) { latestOpenTab(it) }
                                     }
                                 }
 
@@ -931,6 +893,18 @@ fun BrowserScreen(
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                     )
                 }
+            }
+        }
+
+        BrowserPopups.shown[tabId]?.let { popup ->
+            if (!showTabSwitcher && !showHistoryDialog && customView == null) {
+                BrowserPopupWindow(
+                    popup = popup,
+                    onOpenAsTab = { latestOpenTab(it) },
+                    onGone = {
+                        googleSignedIn = GoogleAccount.isSignedIn()
+                    }
+                )
             }
         }
 
@@ -1492,6 +1466,7 @@ private fun TabSwitcher(
                 val tab = shown[index]
                 Column(
                     modifier = Modifier
+                        .swipeToClose(tab.id) { onClose(tab.id) }
                         .clip(RoundedCornerShape(20.dp))
                         .background(if (tab.id == activeTabId) colors.secondaryContainer else colors.surfaceContainer)
                         .clickable { onSelect(tab.id) }
@@ -1543,6 +1518,52 @@ private fun TabSwitcher(
             }
         }
     }
+}
+
+/** Drag a tab card left or right past a third of its width, or flick it, and the tab closes. */
+@Composable
+private fun Modifier.swipeToClose(key: String, onClose: () -> Unit): Modifier {
+    val offset = remember(key) { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val close by rememberUpdatedState(onClose)
+    return this
+        .pointerInput(key) {
+            var dragged = 0f
+            val velocity = androidx.compose.ui.input.pointer.util.VelocityTracker()
+            fun settle(cancelled: Boolean) {
+                val speed = velocity.calculateVelocity().x
+                val flung = kotlin.math.abs(speed) > 900.dp.toPx() && speed * dragged > 0f &&
+                    kotlin.math.abs(dragged) > 24.dp.toPx()
+                val leave = !cancelled && (flung || kotlin.math.abs(dragged) > size.width * 0.35f)
+                scope.launch {
+                    if (leave) {
+                        offset.animateTo(if (dragged > 0f) size.width * 1.5f else -size.width * 1.5f, tween(160))
+                        close()
+                    } else {
+                        offset.animateTo(0f, tween(160))
+                    }
+                }
+            }
+            detectHorizontalDragGestures(
+                onDragStart = {
+                    dragged = offset.value
+                    velocity.resetTracking()
+                },
+                onDragEnd = { settle(false) },
+                onDragCancel = { settle(true) }
+            ) { change, amount ->
+                change.consume()
+                dragged += amount
+                // Position in the list's space: the card itself moves with the finger
+                velocity.addPosition(change.uptimeMillis, androidx.compose.ui.geometry.Offset(dragged, 0f))
+                val target = dragged
+                scope.launch { offset.snapTo(target) }
+            }
+        }
+        .graphicsLayer {
+            translationX = offset.value
+            alpha = 1f - (kotlin.math.abs(offset.value) / size.width.coerceAtLeast(1f)).coerceIn(0f, 1f) * 0.7f
+        }
 }
 
 @Composable

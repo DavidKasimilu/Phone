@@ -1258,7 +1258,8 @@ fun XenoApp(
             shape = RoundedCornerShape(0.dp),
             modifier = Modifier
                 .fillMaxSize()
-                .zIndex(25f)
+                // Above Vine (26) while it is open, or the drawer would open hidden behind it
+                .zIndex(if (showVine) 30f else 25f)
         )
 
 

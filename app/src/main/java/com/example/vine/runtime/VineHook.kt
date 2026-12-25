@@ -57,7 +57,9 @@ object VineHook {
                     VineReports.append(VineStore(VineHost.app), app.clone.id, "boot.txt", "early start v2")
                     // Queued first: the app can see a screen is waiting, as on a normal cold start
                     handler.sendMessage(Message.obtain(msg))
-                    VineLaunch.ensureApplication(app)
+                    // With the installed-app path (Instagram) Android builds the Application itself
+                    if (app.engine2) VineEngine2.beforeNewActivity(Intent().setClassName(app.guest.pkg, ""))
+                    else VineLaunch.ensureApplication(app)
                     true
                 }
                 transaction != null && waiting === transaction -> {
@@ -77,7 +79,12 @@ object VineHook {
         })
     }
 
-    /** The clone this launch request opens, if its Application must be started first. */
+    /**
+     * The clone this launch request opens, if its Application must be started first. Instagram
+     * requests are also rewritten here so Android loads the clone like an installed app; its own
+     * session setup never completes when Vine builds the screens itself. Every screen is
+     * rewritten, not only the first.
+     */
     private fun needingEarlyStart(transaction: Any): VineApp? = try {
         VineEngine2.transactionItems(transaction)
             .filterNotNull()
@@ -89,9 +96,21 @@ object VineHook {
             }
             ?.let { VineLaunch.ensureLoaded(it) }
             ?.takeIf { app ->
-                app.beta && app.application == null &&
-                    (app.clone.pkg.startsWith("com.instagram.") || app.clone.pkg.startsWith("com.facebook."))
+                app.beta && (app.clone.pkg.startsWith("com.instagram.") || app.clone.pkg.startsWith("com.facebook."))
             }
+            ?.also { app ->
+                if (app.clone.pkg.startsWith("com.instagram.")) {
+                    try {
+                        VineEngine2.rewriteTransaction(transaction)
+                    } catch (t: Throwable) {
+                        VineReports.append(
+                            VineStore(VineHost.app), app.clone.id, "swallowed.txt",
+                            "installed-app launch not used:\n" + Log.getStackTraceString(t).take(900),
+                        )
+                    }
+                }
+            }
+            ?.takeIf { it.application == null }
     } catch (t: Throwable) {
         Log.w("Vine", "early start skipped", t)
         null

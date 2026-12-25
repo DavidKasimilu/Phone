@@ -94,7 +94,7 @@ object VineEngine2 {
     }
 
     /** Turns "open Vine's placeholder" into "open the clone's real screen" for engine 2 clones. */
-    private fun rewriteTransaction(tx: Any?) {
+    internal fun rewriteTransaction(tx: Any?) {
         if (tx == null) return
         for (item in transactionItems(tx)) {
             if (item == null || item.javaClass.name != "android.app.servertransaction.LaunchActivityItem") continue
@@ -163,6 +163,7 @@ object VineEngine2 {
             loadedApk.javaClass.getDeclaredMethod(
                 "makeApplication", Boolean::class.javaPrimitiveType, Instrumentation::class.java,
             ).apply { isAccessible = true }.invoke(loadedApk, false, instrumentation)
+            vine.application?.let { VineLaunch.makeInitialApplication(vine) }
             VineHost.logStep(store, vine.clone, ProbeStep(ProbeId.APP, true, "engine 2 onCreate ok"))
         } catch (t: Throwable) {
             val cause = if (t is InvocationTargetException && t.cause != null) t.cause!! else t

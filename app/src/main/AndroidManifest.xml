@@ -162,6 +162,15 @@
         </activity>
 
         <!-- Full-screen call screen: the ONLY screen allowed to wake the display / show over the lock screen -->
+        <!-- Notification drawer shown over a cloned app -->
+        <activity
+            android:name="com.example.VineDrawerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:screenOrientation="behind"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <activity
             android:name="com.example.telecom.IncomingCallActivity"
             android:exported="false"

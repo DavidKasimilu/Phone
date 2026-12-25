@@ -149,7 +149,7 @@ object VineLaunch {
     }
 
     /** Libraries that ask Android for "the current application" must get the clone's, not Vine's. */
-    private fun makeInitialApplication(app: VineApp) {
+    internal fun makeInitialApplication(app: VineApp) {
         try {
             val at = Class.forName("android.app.ActivityThread")
             val thread = at.getDeclaredMethod("currentActivityThread").apply { isAccessible = true }.invoke(null)
@@ -168,6 +168,7 @@ object VineLaunch {
             screens.add(WeakReference(activity))
         }
         checkScreenLater(activity, app.clone.id)
+        VineSwipeDown.attach(activity)
         if (app.engine2) {
             prepareEngine2(activity, app)
             return

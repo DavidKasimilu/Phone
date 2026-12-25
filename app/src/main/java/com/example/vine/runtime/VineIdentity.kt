@@ -137,7 +137,15 @@ object VineIdentity {
                     if (intent.getPackage() == pkg) args[i] = Intent(intent).setPackage(host)
                 }
             }
-            val answer = forward(real, m, args)
+            val answer = try {
+                forward(real, m, args)
+            } catch (e: SecurityException) {
+                // Asked under the clone's name: ask again as the Phone app. Never for calls that
+                // stop apps, which would then stop the Phone app itself.
+                val stops = m.name.startsWith("forceStop") || m.name.startsWith("kill")
+                if (stops || args.none { it == pkg }) throw e
+                forward(real, m, args.map { if (it == pkg) host else it }.toTypedArray())
+            }
             // Android lists this process under the Phone app's name. An app that reads that takes
             // itself for one of its side processes and skips its main setup.
             if (m.name == "getRunningAppProcesses") {

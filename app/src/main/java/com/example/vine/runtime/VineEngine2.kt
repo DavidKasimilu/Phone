@@ -170,6 +170,7 @@ object VineEngine2 {
         } catch (t: Throwable) {
             val cause = if (t is InvocationTargetException && t.cause != null) t.cause!! else t
             VineHost.logStep(store, vine.clone, ProbeStep(ProbeId.APP, false, cause.brief()))
+            runCatching { VineStartNotes.write(store, vine) }
             throw RuntimeException("clone app failed to start (engine 2)", cause)
         }
     }
@@ -189,6 +190,21 @@ object VineEngine2 {
         }
     }
 
+    /**
+     * Android's own code names the caller when it asks the system for something (a broadcast
+     * receiver, a service). Here that must be the Phone app, which owns this process, or the
+     * request is refused. getPackageName() still answers with the clone's name.
+     */
+    fun useHostCallerName(vine: VineApp, ctx: Context) {
+        try {
+            val real = realBase(ctx)
+            real.javaClass.getDeclaredField("mBasePackageName").apply { isAccessible = true }
+                .set(real, VineLaunch.hostPkg)
+        } catch (t: Throwable) {
+            VineReports.append(VineStore(VineHost.app), vine.clone.id, "swallowed.txt", "caller name not set: " + t.brief(3))
+        }
+    }
+
     /** Runs just before the clone's Application.onCreate: wraps its context and starts its providers. */
     @JvmStatic
     fun beforeApplicationCreate(app: Application) {
@@ -199,6 +215,7 @@ object VineEngine2 {
         g.loader = app.classLoader
         val real = app.baseContext
         g.resources = real.resources
+        useHostCallerName(vine, real)
         try {
             val field = ContextWrapper::class.java.getDeclaredField("mBase").apply { isAccessible = true }
             field.set(app, VineContext(real, g, real.resources))

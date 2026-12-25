@@ -232,6 +232,7 @@ object VineLaunch {
         try {
             val g = app.guest
             val real = activity.baseContext
+            VineEngine2.useHostCallerName(app, real)
             setField(ContextWrapper::class.java, activity, "mBase", VineContext(real, g, real.resources))
             val ai = app.activityInfo(activity.javaClass.name)
             if (ai != null && ai.screenOrientation != -1) {

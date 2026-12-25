@@ -222,6 +222,7 @@ object VineEngine2 {
         if (g.application != null) return
         g.application = app
         g.loader = app.classLoader
+        addApacheHttp(vine, app.classLoader)
         val real = app.baseContext
         g.resources = real.resources
         useHostCallerName(vine, real)
@@ -233,6 +234,31 @@ object VineEngine2 {
             Log.w(TAG, "application context not wrapped", t)
         }
         installProviders(vine, app)
+    }
+
+    /**
+     * The class loader Android built here can lack the old Apache HTTP classes, and Instagram
+     * aborts in native code on its first request without them. Add the jar to it directly.
+     */
+    private fun addApacheHttp(vine: VineApp, loader: ClassLoader) {
+        val probe = "org.apache.http.entity.InputStreamEntity"
+        fun found() = runCatching { Class.forName(probe, false, loader) }.isSuccess
+        val before = found()
+        var problem = ""
+        if (!before) {
+            try {
+                Class.forName("dalvik.system.BaseDexClassLoader")
+                    .getDeclaredMethod("addDexPath", String::class.java)
+                    .apply { isAccessible = true }
+                    .invoke(loader, "/system/framework/org.apache.http.legacy.jar")
+            } catch (t: Throwable) {
+                problem = " " + t.brief(4)
+            }
+        }
+        VineReports.append(
+            VineStore(VineHost.app), vine.clone.id, "boot.txt",
+            "apache http: before=$before after=${found()}$problem",
+        )
     }
 
     /** Providers are installed through Android's own routine, so the clone's own lookups find them locally. */

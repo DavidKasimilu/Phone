@@ -484,11 +484,18 @@ object VineLaunch {
         if (fixed == 0) return false
         abandoned[activity] = true
         val again = Intent(activity.intent)
+        // Its onCreate never finished, and Android crashes the process over that unless told otherwise
+        markCalled(activity)
+        // Whoever opened this screen for a result (a picked photo, a crop) still gets it
+        if (activity.callingActivity != null) again.addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT)
         // Finished first, so a singleTop screen cannot be handed back to this broken one
         activity.finish()
         activity.startActivity(again)
         return true
     }
+
+    @JvmStatic
+    fun markCalled(activity: Activity) = setField(Activity::class.java, activity, "mCalled", true)
 
     /** True for a half built screen dropped by [reopenRepaired]; its cleanup may fail. */
     @JvmStatic

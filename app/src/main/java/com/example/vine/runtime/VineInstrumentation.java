@@ -58,8 +58,9 @@ public class VineInstrumentation extends Instrumentation {
         useCloneClasses(activity, icicle);
         try {
             super.callActivityOnCreate(activity, icicle);
-        } catch (Resources.NotFoundException e) {
-            if (!VineLaunch.reopenRepaired(activity)) throw e;
+        } catch (RuntimeException e) {
+            // A layout that fails on a missing resource arrives wrapped in an InflateException
+            if (!missingResource(e) || !VineLaunch.reopenRepaired(activity)) throw e;
         }
     }
 
@@ -69,6 +70,7 @@ public class VineInstrumentation extends Instrumentation {
             super.callActivityOnDestroy(activity);
         } catch (RuntimeException e) {
             if (!VineLaunch.isAbandoned(activity)) throw e;
+            VineLaunch.markCalled(activity);
         }
     }
 
@@ -77,6 +79,13 @@ public class VineInstrumentation extends Instrumentation {
         VineLaunch.prepare(activity);
         useCloneClasses(activity, icicle);
         super.callActivityOnCreate(activity, icicle, persistentState);
+    }
+
+    private static boolean missingResource(Throwable t) {
+        for (int i = 0; t != null && i < 20; i++, t = t.getCause()) {
+            if (t instanceof Resources.NotFoundException) return true;
+        }
+        return false;
     }
 
     /**

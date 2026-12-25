@@ -160,6 +160,7 @@ object VineEngine2 {
             val getArgs = getInfo.parameterTypes.map { if (it == ApplicationInfo::class.java) infoFor(vine) else compat }
             val loadedApk = getInfo.invoke(thread, *getArgs.toTypedArray())!!
             val instrumentation = at.getDeclaredMethod("getInstrumentation").apply { isAccessible = true }.invoke(thread)
+            forgetHostNetworkRules(store, vine)
             loadedApk.javaClass.getDeclaredMethod(
                 "makeApplication", Boolean::class.javaPrimitiveType, Instrumentation::class.java,
             ).apply { isAccessible = true }.invoke(loadedApk, false, instrumentation)
@@ -169,6 +170,21 @@ object VineEngine2 {
             val cause = if (t is InvocationTargetException && t.cause != null) t.cause!! else t
             VineHost.logStep(store, vine.clone, ProbeStep(ProbeId.APP, false, cause.brief()))
             throw RuntimeException("clone app failed to start (engine 2)", cause)
+        }
+    }
+
+    /**
+     * This process already holds the Phone app's network rules. Android will not merge them with
+     * an app that has per-domain rules of its own (Instagram) and fails to start it, so they are
+     * dropped first and the clone's rules become the process's rules, as for an installed app.
+     */
+    private fun forgetHostNetworkRules(store: VineStore, vine: VineApp) {
+        try {
+            val config = Class.forName("android.security.net.config.ApplicationConfig")
+            config.getDeclaredMethod("setDefaultInstance", config).apply { isAccessible = true }
+                .invoke(null, *arrayOf<Any?>(null))
+        } catch (t: Throwable) {
+            VineReports.append(store, vine.clone.id, "swallowed.txt", "network rules not reset:\n" + t.brief(6))
         }
     }
 

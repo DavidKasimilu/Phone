@@ -191,7 +191,9 @@ object VineLaunch {
             setField(ContextWrapper::class.java, activity, "mBase", newBase)
             val tw = ContextThemeWrapper::class.java
             setField(tw, activity, "mResources", g.resources)
-            setField(tw, activity, "mInflater", null)
+            // mInflater is deliberately kept: it is the one Android hooked to this screen when it
+            // attached it. A fresh one loses that hook, and <fragment> / FragmentContainerView
+            // layouts then crash. It reads resources and classes through the screen, so it follows the clone.
             setField(tw, activity, "mTheme", null)
             setField(tw, activity, "mThemeResource", 0)
             setField(Activity::class.java, activity, "mApplication", app.application)

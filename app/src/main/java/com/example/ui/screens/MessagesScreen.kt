@@ -1397,24 +1397,11 @@ fun SmsThreadItem(
             ) {
                 Icon(Icons.Filled.Check, contentDescription = "Selected", tint = colors.onPrimary)
             }
-        } else if (isNumberLike && com.example.ui.components.ContactPhotoRegistry.lookup(thread.displayName) == null) {
-            Box(
-                modifier = Modifier
-                    .size(Sizing.avatarLg)
-                    .clip(CircleShape)
-                    .background(avatarColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Filled.Person,
-                    contentDescription = null,
-                    tint = onPastel,
-                    modifier = Modifier.size(30.dp)
-                )
-            }
         } else {
             com.example.ui.components.PhotoAvatar(
                 name = thread.displayName,
+                phone = thread.address,
+                placeholder = if (isNumberLike) Icons.Filled.Person else null,
                 size = Sizing.avatarLg,
                 background = avatarColor,
                 letterColor = onPastel,

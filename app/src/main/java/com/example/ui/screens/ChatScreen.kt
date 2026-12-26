@@ -301,6 +301,7 @@ fun ChatScreen(
                         )
                         com.example.ui.components.PhotoAvatar(
                             name = thread.displayName,
+                            phone = thread.address,
                             size = 48.dp,
                             background = chatAvatarColors[kotlin.math.abs(thread.displayName.hashCode()) % chatAvatarColors.size],
                             letterColor = Color(0xFF1F1F1F),

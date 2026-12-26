@@ -137,6 +137,8 @@ object VineLaunch {
         try {
             app.createApplication()
             if (app.beta) makeInitialApplication(app)
+            // Keeps "exit" and "go to background" from taking the Phone app along, and notes who asked
+            app.application?.let { runCatching { VineScreenTrace.install(app.clone.id, it) } }
             VineHost.logStep(store, app.clone, ProbeStep(ProbeId.APP, true, "onCreate ok"))
             app.application?.let {
                 VineResAdopt.scan(it, android.app.Application::class.java, app.guest.resources, VineHost.app.applicationInfo.sourceDir)
@@ -224,8 +226,41 @@ object VineLaunch {
             adoptHostResources(activity, g)
             applySettings(activity, g.cloneId)
             applyTaskDescription(activity, app)
+            // After onCreate, when the app has finished setting up its window
+            Handler(Looper.getMainLooper()).post { paintBackdrop(activity) }
         } catch (t: Throwable) {
             Log.e(TAG, "prepare failed for ${activity.javaClass.name}", t)
+        }
+    }
+
+    /**
+     * A full screen with nothing solid behind its views is never cleared between frames, so old
+     * frames stay on it and smear while scrolling. Puts the theme's background colour underneath.
+     */
+    private fun paintBackdrop(activity: Activity) {
+        runCatching {
+            if (activity.isFinishing || activity.isDestroyed) return
+            val a = activity.obtainStyledAttributes(
+                intArrayOf(
+                    android.R.attr.windowIsTranslucent,
+                    android.R.attr.windowIsFloating,
+                    android.R.attr.colorBackground,
+                ),
+            )
+            val seeThrough = a.getBoolean(0, false) || a.getBoolean(1, false)
+            val colour = a.getColor(2, android.graphics.Color.BLACK) or 0xFF000000.toInt()
+            a.recycle()
+            if (seeThrough) return
+            val current = activity.window.decorView.background
+            if (current != null && current.opacity == android.graphics.PixelFormat.OPAQUE) return
+            val solid = android.graphics.drawable.ColorDrawable(colour)
+            activity.window.setBackgroundDrawable(
+                if (current == null) solid else android.graphics.drawable.LayerDrawable(arrayOf(solid, current)),
+            )
+            boot(
+                VineRuntime.findByLoader(activity.javaClass.classLoader)?.clone?.id ?: return,
+                "solid background added to ${activity.javaClass.name}",
+            )
         }
     }
 

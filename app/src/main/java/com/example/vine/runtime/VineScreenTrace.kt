@@ -101,8 +101,18 @@ object VineScreenTrace {
                 leaveClone()
                 return@InvocationHandler true
             }
+            // finishAndRemoveTask() in a shared task would close the Phone app too: the last
+            // argument of finishActivity says whether to take the task down as well
+            val args: Array<Any?> = Array(a?.size ?: 0) { a!![it] }
+            val task = args.lastOrNull() as? Int
+            if (m.name == "finishActivity" && task != null && task != 0 &&
+                !VineSettings.load(VineStore(VineHost.app), cloneId).ownTask
+            ) {
+                args[args.size - 1] = 0
+                leaveClone()
+            }
             try {
-                m.invoke(real, *(a ?: emptyArray()))
+                m.invoke(real, *args)
             } catch (e: InvocationTargetException) {
                 throw e.cause ?: e
             }

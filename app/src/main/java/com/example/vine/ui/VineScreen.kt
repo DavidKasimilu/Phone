@@ -1,6 +1,16 @@
 package com.example.vine.ui
 
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import android.widget.Toast
 import android.app.Activity
 import android.app.KeyguardManager
@@ -402,7 +412,45 @@ private fun CopyButton(onClick: () -> Unit) {
     }
 }
 
-/** The menu of a clone: a named list. Rows that have a report carry a copy icon. */
+private const val DISPLAY_PAGE = "Display and window"
+private const val FIX_PAGE = "Fix problems"
+private const val DATA_PAGE = "App data and updates"
+
+@Composable
+private fun RowScope.ActionButton(
+    name: String,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.weight(1f).height(52.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = tint,
+        ),
+        contentPadding = PaddingValues(horizontal = 4.dp),
+    ) { Text(name, maxLines = 1) }
+}
+
+/** A line of the menu that opens a group of settings. */
+@Composable
+private fun PageRow(name: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.Gray)
+    }
+}
+
+/** The menu of a clone: a bottom sheet with the main actions, and settings grouped behind three rows. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
@@ -434,28 +482,36 @@ private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> U
         vm.collectLogs(clone.id) { logText = it }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp)) {
-                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (icon != null) Image(icon, null, Modifier.size(44.dp).clip(RoundedCornerShape(11.dp)))
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text(clone.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            if (isRunning) "Running" else "Not running",
-                            color = if (isRunning) VineGreen else Color.Gray,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
+    var page by rememberSaveable(clone.id) { mutableStateOf("") }
 
-                if (renaming) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) Image(icon, null, Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)))
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text(clone.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (isRunning) "Running" else "Not running",
+                        color = if (isRunning) VineGreen else Color.Gray,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+
+            if (renaming) {
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it.take(40) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = {
                             vm.rename(clone.id, name)
@@ -467,32 +523,47 @@ private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> U
                         onDismiss()
                     })
                     MenuRow(Icons.Filled.Close, "Cancel", onClick = { renaming = false })
-                    return@Column
-                }
+                return@Column
+            }
 
-                MenuRow(Icons.Filled.PlayArrow, "Open", VineGreen, VineEngine.runtimeSupported, onClick = {
-                    vm.open(clone) { intent ->
-                        if (intent != null) ctx.startActivity(intent)
-                        onDismiss()
-                    }
-                })
-                MenuRow(Icons.Filled.Stop, "Stop", enabled = isRunning, onClick = { vm.stop(clone) })
-                MenuRow(Icons.Filled.Edit, "Rename", onClick = { renaming = true })
-
+            if (page.isNotEmpty()) {
+                MenuRow(Icons.AutoMirrored.Filled.ArrowBack, page, onClick = { page = "" })
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                MenuRow(Icons.Filled.Science, "Test loading", onClick = { vm.probe(clone, deep = false) }) {
-                    if (test?.running == true) {
-                        CircularProgressIndicator(Modifier.size(18.dp), color = VineGreen, strokeWidth = 2.dp)
-                    } else if (test != null) {
-                        CopyButton { copyText(ctx, test.report.text(clone.label)) }
-                    }
-                }
-                ProbePanel(vm, clone.id)
-                MenuRow(Icons.Filled.BugReport, "Logs", enabled = hasLogs, onClick = { showLogs() }) {
-                    if (hasLogs) CopyButton { showLogs() }
-                }
+            }
 
-                HorizontalDivider(Modifier.padding(vertical = 6.dp))
+            when (page) {
+                "" -> {
+                    Button(
+                        onClick = {
+                            vm.open(clone) { intent ->
+                                if (intent != null) ctx.startActivity(intent)
+                                onDismiss()
+                            }
+                        },
+                        enabled = VineEngine.runtimeSupported,
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = VineGreen, contentColor = Color.White),
+                    ) { Text("Open") }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ActionButton("Stop", enabled = isRunning) { vm.stop(clone) }
+                        ActionButton("Rename") { renaming = true }
+                        ActionButton(if (deleteArmed) "Confirm?" else "Delete", DangerRed) {
+                            if (deleteArmed) {
+                                vm.delete(clone.id)
+                                onDismiss()
+                            } else {
+                                deleteArmed = true
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    PageRow(DISPLAY_PAGE) { page = DISPLAY_PAGE }
+                    PageRow(FIX_PAGE) { page = FIX_PAGE }
+                    PageRow(DATA_PAGE) { page = DATA_PAGE }
+                }
+                DISPLAY_PAGE -> {
                 val direction = when (s.orientation) {
                     1 -> Icons.Filled.StayCurrentPortrait to "Portrait"
                     2 -> Icons.Filled.StayCurrentLandscape to "Landscape"
@@ -518,8 +589,21 @@ private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> U
                 MenuRow(Icons.Filled.Bolt, "Extra compatibility", if (s.engine2) WarnAmber else LocalContentColor.current, onClick = bolt) {
                     Switch(checked = s.engine2, onCheckedChange = { bolt() })
                 }
-
-                HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                }
+                FIX_PAGE -> {
+                MenuRow(Icons.Filled.Science, "Test loading", onClick = { vm.probe(clone, deep = false) }) {
+                    if (test?.running == true) {
+                        CircularProgressIndicator(Modifier.size(18.dp), color = VineGreen, strokeWidth = 2.dp)
+                    } else if (test != null) {
+                        CopyButton { copyText(ctx, test.report.text(clone.label)) }
+                    }
+                }
+                ProbePanel(vm, clone.id)
+                MenuRow(Icons.Filled.BugReport, "Logs", enabled = hasLogs, onClick = { showLogs() }) {
+                    if (hasLogs) CopyButton { showLogs() }
+                }
+                }
+                DATA_PAGE -> {
                 MenuRow(Icons.Filled.Refresh, "Update app files", enabled = busy == null, onClick = { vm.refresh(clone) }) {
                     if (refreshing) {
                         CircularProgressIndicator(
@@ -539,14 +623,7 @@ private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> U
                         clearArmed = !clearArmed
                     },
                 )
-                MenuRow(Icons.Filled.Delete, if (deleteArmed) "Tap again to delete" else "Delete", DangerRed, onClick = {
-                    if (deleteArmed) {
-                        vm.delete(clone.id)
-                        onDismiss()
-                    } else {
-                        deleteArmed = true
-                    }
-                })
+                }
             }
         }
     }

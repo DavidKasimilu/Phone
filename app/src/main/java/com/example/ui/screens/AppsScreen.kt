@@ -164,17 +164,6 @@ private fun AppTile(entry: DrawerEntry) {
                         )
                     }
                 }
-                if (entry.running) {
-                    // Open in the background
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(14.dp)
-                            .background(colors.background, CircleShape)
-                            .padding(3.dp)
-                            .background(colors.primary, CircleShape)
-                    )
-                }
             }
             Text(
                 text = entry.label,

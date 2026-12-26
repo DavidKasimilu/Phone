@@ -264,8 +264,6 @@ private fun TopRow(
     ) {
         IconButton(onClick = onLeading) { Icon(leading, null) }
         Spacer(Modifier.weight(1f))
-        Icon(Icons.Filled.Eco, null, tint = VineGreen, modifier = Modifier.size(26.dp))
-        Spacer(Modifier.weight(1f))
         extra?.invoke()
         if (trailing != null) {
             IconButton(
@@ -307,11 +305,6 @@ private fun CloneTile(vm: VineViewModel, clone: VineClone, isRunning: Boolean, o
             } else {
                 Box(Modifier.size(60.dp).clip(RoundedCornerShape(14.dp)).background(Color.Gray.copy(alpha = 0.3f)))
             }
-            // Leaf badge marks it as a Vine clone, not the original
-            Box(
-                Modifier.align(Alignment.BottomEnd).size(20.dp).clip(CircleShape).background(VineGreen),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.Eco, null, tint = Color.White, modifier = Modifier.size(13.dp)) }
             if (isRunning) {
                 Box(Modifier.align(Alignment.TopEnd).size(11.dp).clip(CircleShape).background(Color(0xFF00E676)))
             }

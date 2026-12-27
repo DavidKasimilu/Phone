@@ -23,7 +23,7 @@ class XenoNotificationActionReceiver : BroadcastReceiver() {
                 )
 
                 val appIntent = Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP
                     putExtra("open_tab", "CALLS")
                     putExtra("incoming_number", callerNumber)
                     putExtra("caller_name", callerName)
@@ -57,7 +57,7 @@ class XenoNotificationActionReceiver : BroadcastReceiver() {
                 val senderNumber = intent.getStringExtra(EXTRA_NUMBER) ?: ""
 
                 val appIntent = Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP
                     putExtra("open_tab", "MESSAGES")
                     putExtra("thread_id", threadId)
                     putExtra("sender_number", senderNumber)
@@ -71,7 +71,7 @@ class XenoNotificationActionReceiver : BroadcastReceiver() {
                 val callerNumber = intent.getStringExtra(EXTRA_NUMBER) ?: ""
                 val callerName = intent.getStringExtra(EXTRA_NAME)
                 val appIntent = Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP
                     putExtra("open_tab", "CALLS")
                     putExtra("dial_number", callerNumber)
                     putExtra("caller_name", callerName)
@@ -83,7 +83,7 @@ class XenoNotificationActionReceiver : BroadcastReceiver() {
                 val callerNumber = intent.getStringExtra(EXTRA_NUMBER) ?: ""
                 val callerName = intent.getStringExtra(EXTRA_NAME)
                 val appIntent = Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP
                     putExtra("open_tab", "MESSAGES")
                     putExtra("sender_number", callerNumber)
                 }

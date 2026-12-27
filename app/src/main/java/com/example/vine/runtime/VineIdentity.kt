@@ -71,9 +71,21 @@ object VineIdentity {
     private fun ownInfo(app: VineApp): PackageInfo? {
         @Suppress("DEPRECATION")
         val flags = PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or
-            PackageManager.GET_PROVIDERS or PackageManager.GET_META_DATA or PackageManager.GET_PERMISSIONS or
-            PackageManager.GET_SIGNATURES or PackageManager.GET_SIGNING_CERTIFICATES
-        val pi = VineHost.app.packageManager.getPackageArchiveInfo(app.apks[0].path, flags) ?: return null
+            PackageManager.GET_PROVIDERS or PackageManager.GET_META_DATA or PackageManager.GET_PERMISSIONS
+        @Suppress("DEPRECATION")
+        val signed = PackageManager.GET_SIGNATURES or PackageManager.GET_SIGNING_CERTIFICATES
+        val pm = VineHost.app.packageManager
+        // Reading signatures out of an APK file hashes all of it, which froze big apps on the main
+        // thread. Android has already checked the installed app, so take its certificates.
+        val installed = runCatching { pm.getPackageInfo(app.guest.pkg, signed) }.getOrNull()
+        @Suppress("DEPRECATION")
+        val usable = installed?.signatures?.isNotEmpty() == true
+        val pi = pm.getPackageArchiveInfo(app.apks[0].path, if (usable) flags else flags or signed) ?: return null
+        if (usable) {
+            @Suppress("DEPRECATION")
+            pi.signatures = installed!!.signatures
+            if (android.os.Build.VERSION.SDK_INT >= 28) pi.signingInfo = installed!!.signingInfo
+        }
         pi.applicationInfo = app.info
         pi.firstInstallTime = app.clone.createdAt
         pi.lastUpdateTime = app.clone.createdAt

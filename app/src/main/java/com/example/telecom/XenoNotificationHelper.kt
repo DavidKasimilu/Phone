@@ -565,7 +565,7 @@ object XenoNotificationHelper {
         val notificationId = getSmsNotificationId(senderNumber, threadId)
 
         val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("open_tab", "MESSAGES")
             putExtra("thread_id", threadId)
             putExtra("sender_number", senderNumber)
@@ -893,7 +893,7 @@ object XenoNotificationHelper {
         val notificationId = (normalizePhoneKey(callerNumber).hashCode() and 0x7FFFFFFF).coerceAtLeast(5001)
 
         val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("open_tab", "CALLS")
             putExtra("missed_number", callerNumber)
             putExtra("caller_name", resolvedName)

@@ -94,7 +94,15 @@ object VineBinder {
                             else -> fresh(it)
                         }
                     }.toTypedArray()
-                    call(service, m, renamed)
+                    try {
+                        call(service, m, renamed)
+                    } catch (again: SecurityException) {
+                        // Shortcuts and notification settings carry the clone's name inside them, so
+                        // Android can refuse twice. The app manages without them; a crash it cannot.
+                        if (name != "shortcut" && name != "notification") throw again
+                        note("refused again " + name + "." + m.name + ": " + again.message)
+                        empty(m.returnType)
+                    }
                 }
             }
         })
@@ -150,6 +158,9 @@ object VineBinder {
         type == java.lang.Integer.TYPE -> 0
         type == java.lang.Long.TYPE -> 0L
         type.isArray -> java.lang.reflect.Array.newInstance(type.componentType!!, 0)
+        type.name.endsWith("ParceledListSlice") -> runCatching {
+            type.getConstructor(List::class.java).newInstance(ArrayList<Any?>())
+        }.getOrNull()
         // Apps loop over these without a null check
         type == List::class.java -> ArrayList<Any?>()
         type == Map::class.java -> HashMap<Any?, Any?>()

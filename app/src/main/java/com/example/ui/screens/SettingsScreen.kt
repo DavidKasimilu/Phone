@@ -42,6 +42,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.runtime.collectAsState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -184,6 +186,8 @@ fun SettingsScreen(
                 checked = preventOverlayApps,
                 tag = "prevent_overlay_switch"
             ) { onTogglePreventOverlayApps(it) }
+            SettingsDivider()
+            VineLockRow()
         }
 
         SettingsGroup("Permissions") {
@@ -299,6 +303,39 @@ fun SettingsScreen(
 
     pendingUpdateDetails?.let { details ->
         ApkUpdateDialog(details = details, onDismiss = { pendingUpdateDetails = null })
+    }
+}
+
+/** Vine lock: the phone's own PIN, pattern or fingerprint in front of the cloned apps. */
+@Composable
+private fun VineLockRow() {
+    val context = LocalContext.current
+    val vine: com.example.vine.VineViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val locked by vine.lockEnabled.collectAsState()
+    var wanted by remember { mutableStateOf(false) }
+    val confirm = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) vine.setLock(wanted)
+    }
+    ToggleRow(
+        icon = Icons.Filled.Lock,
+        title = "Vine lock",
+        subtitle = "Ask for your screen lock before opening cloned apps",
+        checked = locked,
+        tag = "vine_lock_switch"
+    ) { turnOn ->
+        // Confirmed both ways, so whoever picks up the phone cannot simply switch it off
+        val prompt = context.getSystemService(android.app.KeyguardManager::class.java)
+            ?.createConfirmDeviceCredentialIntent("Vine lock", null)
+        if (prompt == null) {
+            if (turnOn) {
+                android.widget.Toast.makeText(context, "Set a screen lock on your phone first", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                vine.setLock(false)
+            }
+        } else {
+            wanted = turnOn
+            confirm.launch(prompt)
+        }
     }
 }
 

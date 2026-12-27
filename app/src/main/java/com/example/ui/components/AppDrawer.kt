@@ -96,6 +96,8 @@ data class DrawerEntry(
     val menu: List<DrawerMenuItem> = emptyList(),
     /** True while the app is open in the background: the tile gets a small dot. */
     val running: Boolean = false,
+    /** Double tap on the tile, when it does something other than a single tap. */
+    val onDoubleClick: (() -> Unit)? = null,
     /** Kept last so callers can pass it as a trailing lambda. */
     val onClick: () -> Unit
 )

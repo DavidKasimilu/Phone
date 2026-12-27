@@ -149,6 +149,7 @@ private fun AppTile(entry: DrawerEntry) {
                     indication = LocalIndication.current,
                     role = Role.Button,
                     onClick = entry.onClick,
+                    onDoubleClick = entry.onDoubleClick,
                     onLongClick = if (entry.menu.isNotEmpty()) ({ menuOpen = true }) else null
                 )
                 .padding(vertical = Spacing.sm, horizontal = Spacing.xs)

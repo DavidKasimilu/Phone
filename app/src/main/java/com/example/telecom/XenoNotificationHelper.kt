@@ -602,8 +602,17 @@ object XenoNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        // Over a Vine clone the in-app banner is out of reach, so draw our own card instead
+        val cloneCard = !appInFront && !OngoingCallHelper.isScreenOffOrLocked(context) &&
+            XenoPopupOverlay.isCloneInFront(context) &&
+            XenoPopupOverlay.show(
+                context, "sms:$senderNumber:$body", resolvedName, body, avatarBitmap, pendingIntent,
+                listOf("Mark as read" to markReadPendingIntent)
+            )
+        val quiet = appInFront || cloneCard
+
         val targetChannel = when {
-            appInFront -> CHANNEL_SMS_SILENT_ID
+            quiet -> CHANNEL_SMS_SILENT_ID
             else -> CHANNEL_SMS_ID
         }
         // Messaging layout (like Google Messages): sender avatar, sender name, full message text
@@ -649,7 +658,7 @@ object XenoNotificationHelper {
         if (senderNumber.count { it.isDigit() } >= 7) {
             builder.addAction(android.R.drawable.ic_menu_send, "Reply", replyPendingIntent)
         }
-        if (appInFront) {
+        if (quiet) {
             builder.setPriority(NotificationCompat.PRIORITY_LOW)
                 .setSilent(true)
                 .setOnlyAlertOnce(true)
@@ -934,6 +943,15 @@ object XenoNotificationHelper {
         val title = "Missed Call from $resolvedName"
         val subtitle = "Missed call • $carrierName • $formattedTime"
 
+        val cardShown = XenoPopupOverlay.isPhoneOrCloneInFront(context) &&
+            XenoPopupOverlay.show(
+                context, "missed:${normalizePhoneKey(callerNumber)}", "Missed call", "$resolvedName • $formattedTime",
+                loadContactPhotoBitmap(context, callerNumber)
+                    ?: makeInitialAvatarBitmap(resolvedName, extractInitials(resolvedName, callerNumber)),
+                pendingIntent,
+                listOf("Call back" to callbackPendingIntent, "Message" to messagePendingIntent)
+            )
+
         val notification = NotificationCompat.Builder(context, CHANNEL_MISSED_CALL_ID)
             .setSmallIcon(android.R.drawable.sym_action_call)
             .setContentTitle(title)
@@ -947,6 +965,8 @@ object XenoNotificationHelper {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .addAction(android.R.drawable.sym_action_call, "Call Back", callbackPendingIntent)
             .addAction(android.R.drawable.sym_action_chat, "Message", messagePendingIntent)
+            // The card already popped up: keep this one quietly in the shade
+            .setSilent(cardShown)
             .build()
 
         try {

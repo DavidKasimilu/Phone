@@ -1,6 +1,8 @@
 package com.example.vine.ui
 
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
@@ -118,7 +120,12 @@ private val VineGreen = Color(0xFF2E9E4F)
 
 /** Vine home: the cloned apps grid. Plus opens the picker with the apps installed on the phone. */
 @Composable
-fun VineScreen(onClose: () -> Unit, modifier: Modifier = Modifier, vm: VineViewModel = viewModel()) {
+fun VineScreen(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    startInPicker: Boolean = false,
+    vm: VineViewModel = viewModel(),
+) {
     val lockOn by vm.lockEnabled.collectAsState()
     var unlocked by rememberSaveable { mutableStateOf(false) }
     val ctx = LocalContext.current
@@ -143,12 +150,12 @@ fun VineScreen(onClose: () -> Unit, modifier: Modifier = Modifier, vm: VineViewM
             }
         }
     } else {
-        VineHome(onClose, modifier, vm)
+        VineHome(onClose, modifier, startInPicker, vm)
     }
 }
 
 @Composable
-private fun VineHome(onClose: () -> Unit, modifier: Modifier, vm: VineViewModel) {
+private fun VineHome(onClose: () -> Unit, modifier: Modifier, startInPicker: Boolean, vm: VineViewModel) {
     val clones by vm.clones.collectAsState()
     val error by vm.error.collectAsState()
     val running by vm.running.collectAsState()
@@ -160,7 +167,8 @@ private fun VineHome(onClose: () -> Unit, modifier: Modifier, vm: VineViewModel)
     }
     val ctx = LocalContext.current
 
-    var picker by rememberSaveable { mutableStateOf(false) }
+    var picker by rememberSaveable { mutableStateOf(startInPicker) }
+    LaunchedEffect(Unit) { if (picker) vm.loadApps() }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     val lockOn by vm.lockEnabled.collectAsState()
@@ -237,7 +245,11 @@ private fun VineHome(onClose: () -> Unit, modifier: Modifier, vm: VineViewModel)
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(clones, key = { it.id }) { clone ->
-                        CloneTile(vm, clone, clone.id in running) { selectedId = clone.id }
+                        CloneTile(
+                            vm, clone, clone.id in running,
+                            onClick = { selectedId = clone.id },
+                            onDoubleClick = { openClone(ctx, vm, clone) },
+                        )
                     }
                 }
             }
@@ -290,13 +302,20 @@ private fun EmptyState(onAdd: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CloneTile(vm: VineViewModel, clone: VineClone, isRunning: Boolean, onClick: () -> Unit) {
+private fun CloneTile(
+    vm: VineViewModel,
+    clone: VineClone,
+    isRunning: Boolean,
+    onClick: () -> Unit,
+    onDoubleClick: () -> Unit,
+) {
     val icon = remember(clone.id) {
         BitmapFactory.decodeFile(vm.store.iconFile(clone.id).absolutePath)?.asImageBitmap()
     }
     Column(
-        Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(4.dp),
+        Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(onClick = onClick, onDoubleClick = onDoubleClick).padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box {
@@ -368,6 +387,22 @@ private fun PickerTile(app: InstalledApp, progress: Float?, enabled: Boolean, on
 
 private val DangerRed = Color(0xFFD32F2F)
 private val WarnAmber = Color(0xFFF9A825)
+
+/** The clone's own icon, at whatever size the launcher asks for. */
+@Composable
+internal fun VineCloneIcon(vm: VineViewModel, clone: VineClone, size: androidx.compose.ui.unit.Dp) {
+    val icon = remember(clone.id) {
+        BitmapFactory.decodeFile(vm.store.iconFile(clone.id).absolutePath)?.asImageBitmap()
+    }
+    val shape = Modifier.size(size).clip(RoundedCornerShape(14.dp))
+    if (icon != null) Image(icon, null, shape) else Box(shape.background(Color.Gray.copy(alpha = 0.3f)))
+}
+
+/** Starts a clone without going through its menu. */
+internal fun openClone(ctx: android.content.Context, vm: VineViewModel, clone: VineClone) {
+    if (!VineEngine.runtimeSupported) return
+    vm.open(clone) { intent -> if (intent != null) ctx.startActivity(intent) }
+}
 
 internal fun copyText(ctx: android.content.Context, text: String) {
     ctx.getSystemService(android.content.ClipboardManager::class.java)
@@ -445,7 +480,7 @@ private fun PageRow(name: String, onClick: () -> Unit) {
 /** The menu of a clone: a bottom sheet with the main actions, and settings grouped behind three rows. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> Unit) {
+internal fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     var renaming by rememberSaveable(clone.id) { mutableStateOf(false) }
     var deleteArmed by rememberSaveable(clone.id) { mutableStateOf(false) }

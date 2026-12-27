@@ -138,6 +138,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         @Volatile
         var isAppInForeground: Boolean = false
+
+        /** The resumed activity, for cards drawn inside the app. */
+        var inFront: java.lang.ref.WeakReference<MainActivity>? = null
     }
 
     private val currentIntentState = mutableStateOf<Intent?>(null)
@@ -221,6 +224,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        inFront = java.lang.ref.WeakReference(this)
         isAppInForeground = true
         // Back in this app: the floating-app bar has done its job
         com.example.data.FloatingAppLauncher.dismissBar()
@@ -694,6 +698,7 @@ fun XenoApp(
     // ---- Navigation state & drawer data (hoisted so the Apps tab can use it) ----
         var showAppDrawer by rememberSaveable { mutableStateOf(false) }
         var showVine by rememberSaveable { mutableStateOf(false) }
+        var vineAddApps by rememberSaveable { mutableStateOf(false) }
         val fabVisible = false && // the floating launcher is gone everywhere: the bottom bar and Apps replace it
             
             !showAppDrawer &&
@@ -736,7 +741,8 @@ fun XenoApp(
                 DrawerSection(
                     title = "Vine",
                     entries = listOf(
-                        DrawerEntry("vine", "Vine", 0, glyph(Icons.Filled.Eco, Color(0xFF43A047), Color(0xFF1B5E20), "Vine")) {
+                        DrawerEntry("add_vine", "Add", 0, { size -> PlusAppIcon(size) }) {
+                            vineAddApps = true
                             showVine = true
                         }
                     )
@@ -801,8 +807,64 @@ fun XenoApp(
 
     // Apps launcher = the drawer's sections minus the "Phone" section (those destinations now live in
     // the bottom bar / dial button), plus a System section so Settings stays one tap away.
-    val appsSections = remember(drawerSections) {
-        drawerSections.drop(1) + DrawerSection(
+    // Vine clones sit in the Apps tab too: tap for the menu, double tap to open
+    val vineVm: com.example.vine.VineViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val vineClones by vineVm.clones.collectAsStateWithLifecycle()
+    val vineError by vineVm.error.collectAsStateWithLifecycle()
+    val vineLocked by vineVm.lockEnabled.collectAsStateWithLifecycle()
+    var vineMenuId by rememberSaveable { mutableStateOf<String?>(null) }
+    var vinePending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val vineUnlock = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) vinePending?.invoke()
+        vinePending = null
+    }
+    // Vine's lock covers these shortcuts as well
+    val behindVineLock: (() -> Unit) -> Unit = { action ->
+        val prompt = if (vineVm.lockEnabled.value) {
+            context.getSystemService(android.app.KeyguardManager::class.java)
+                ?.createConfirmDeviceCredentialIntent(null, null)
+        } else null
+        if (prompt == null) {
+            action()
+        } else {
+            vinePending = action
+            vineUnlock.launch(prompt)
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(vineError, showVine) {
+        // The Vine screen reports its own errors while it is open
+        val error = vineError
+        if (error != null && !showVine) {
+            val message = when (error) {
+                com.example.vine.VineError.SPACE -> "Not enough space"
+                com.example.vine.VineError.BUSY -> "Too many running"
+                else -> "Clone failed"
+            }
+            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+            vineVm.clearError()
+        }
+    }
+
+    val appsSections = remember(drawerSections, vineClones, vineLocked) {
+        val vineTiles = vineClones.map { clone ->
+            DrawerEntry(
+                key = clone.id,
+                label = clone.label,
+                icon = { size -> com.example.vine.ui.VineCloneIcon(vineVm, clone, size) },
+                onDoubleClick = { behindVineLock { com.example.vine.ui.openClone(context, vineVm, clone) } },
+                onClick = {
+                    behindVineLock {
+                        vineVm.refreshRunning()
+                        vineMenuId = clone.id
+                    }
+                }
+            )
+        }
+        drawerSections.drop(1).map {
+            if (it.title == "Vine") DrawerSection(it.title, vineTiles + it.entries) else it
+        } + DrawerSection(
             title = "System",
             entries = drawerSections.first().entries.filter { it.key == "settings" }
         )
@@ -1221,9 +1283,19 @@ fun XenoApp(
         // Vine: in-app app cloner (full-screen, closes back to wherever the user was)
         if (showVine) {
             VineScreen(
-                onClose = { showVine = false },
+                onClose = {
+                    showVine = false
+                    vineAddApps = false
+                },
+                startInPicker = vineAddApps,
                 modifier = Modifier.fillMaxSize().zIndex(26f)
             )
+        }
+
+        // The menu of a Vine clone tapped in the Apps tab
+        val vineMenu = vineClones.firstOrNull { it.id == vineMenuId }
+        if (vineMenu != null && !showVine) {
+            com.example.vine.ui.CloneActions(vineVm, vineMenu) { vineMenuId = null }
         }
 
         AppDrawerModal(

@@ -68,6 +68,7 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Palette
@@ -590,6 +591,16 @@ internal fun CloneActions(vm: VineViewModel, clone: VineClone, onDismiss: () -> 
                     PageRow(DISPLAY_PAGE) { page = DISPLAY_PAGE }
                     PageRow(FIX_PAGE) { page = FIX_PAGE }
                     PageRow(DATA_PAGE) { page = DATA_PAGE }
+                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                    MenuRow(Icons.Filled.Download, "Download logs", onClick = {
+                        vm.downloadLogs { path ->
+                            Toast.makeText(
+                                ctx,
+                                if (path != null) "Saved to $path" else "Couldn't save the logs",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    })
                 }
                 DISPLAY_PAGE -> {
                 val direction = when (s.orientation) {

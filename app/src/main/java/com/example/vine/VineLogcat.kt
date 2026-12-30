@@ -7,23 +7,24 @@ package com.example.vine
 object VineLogcat {
     private val line = Regex("""^\S+\s+\S+\s+\d+\s+\d+\s+([VDIWEF])\s+(\S.*?):""")
 
-    private fun keep(l: String): Boolean {
+    private fun keep(l: String, warnings: Boolean): Boolean {
         val m = line.find(l) ?: return false
         val level = m.groupValues[1]
         val tag = m.groupValues[2]
-        return level == "F" || level == "E" || l.contains("Fatal signal") || l.contains("SIGSEGV") ||
+        return level == "F" || level == "E" || (warnings && level == "W") || l.contains("Fatal signal") || l.contains("SIGSEGV") ||
             tag == "Vine" || tag == "libc" || tag == "DEBUG" || tag == "AndroidRuntime"
     }
 
-    fun recent(): String = try {
-        val p = ProcessBuilder("logcat", "-d", "-v", "threadtime", "-t", "3000").redirectErrorStream(true).start()
+    /** The defaults suit the on-screen viewer; the downloaded file asks for much more. */
+    fun recent(read: Int = 3000, keepLast: Int = 80, width: Int = 300, warnings: Boolean = false): String = try {
+        val p = ProcessBuilder("logcat", "-d", "-v", "threadtime", "-t", read.toString()).redirectErrorStream(true).start()
         val kept = ArrayDeque<String>()
         val reader = Thread {
             try {
                 p.inputStream.bufferedReader().forEachLine { l ->
-                    if (keep(l)) synchronized(kept) {
-                        kept.addLast(l.take(300))
-                        if (kept.size > 80) kept.removeFirst()
+                    if (keep(l, warnings)) synchronized(kept) {
+                        kept.addLast(l.take(width))
+                        if (kept.size > keepLast) kept.removeFirst()
                     }
                 }
             } catch (_: Throwable) {

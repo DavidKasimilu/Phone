@@ -123,7 +123,10 @@ class VineViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         // Keep the logs of a launch that is still running; only a fresh start begins a fresh log
-        if (!alreadyRunning) com.example.vine.runtime.VineReports.clear(store, clone.id)
+        if (!alreadyRunning) {
+            com.example.vine.runtime.VineReports.keepPrevious(store, clone.id)
+            com.example.vine.runtime.VineReports.clear(store, clone.id)
+        }
         _probe.value = null
         start(VineLaunch.processIntent(app.packageName, slot, clone.id, ownTask))
     }
@@ -139,6 +142,16 @@ class VineViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val text = withContext(Dispatchers.IO) { logs(id) + "\n" + VineLogcat.recent() }
             done(text)
+        }
+    }
+
+    /** Saves every clone's logs to Downloads/logs; [done] gets the file's path, or null if it failed. */
+    fun downloadLogs(done: (String?) -> Unit) {
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) {
+                runCatching { VineLogExport.save(getApplication(), store) }.getOrNull()
+            }
+            done(path)
         }
     }
 

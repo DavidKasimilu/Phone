@@ -14,7 +14,7 @@ object VineReports {
     fun append(store: VineStore, id: String, name: String, text: String) {
         runCatching {
             val f = file(store, id, name)
-            val old = if (f.exists()) f.readText().takeLast(6000) else ""
+            val old = if (f.exists()) f.readText().takeLast(30000) else ""
             f.writeText(old + text + "\n")
         }
     }
@@ -30,6 +30,15 @@ object VineReports {
         val age = (System.currentTimeMillis() - f.lastModified()) / 1000
         return "== last crash in any clone process (" + age + "s ago)\n" + f.readText()
     }
+
+    /** Keeps the last run's logs, so opening a crashed app again does not lose them. */
+    fun keepPrevious(store: VineStore, id: String) {
+        val text = read(store, id)
+        if (text.isNotBlank()) runCatching { file(store, id, "previous.txt").writeText(text.takeLast(60000)) }
+    }
+
+    fun readPrevious(store: VineStore, id: String): String =
+        file(store, id, "previous.txt").takeIf { it.exists() }?.readText() ?: ""
 
     fun clear(store: VineStore, id: String) {
         file(store, id, "report.txt").delete()

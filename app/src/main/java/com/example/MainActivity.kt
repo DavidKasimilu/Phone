@@ -357,10 +357,18 @@ fun XenoApp(
     }
 
     // Role request launchers
+    // The default phone app question comes before anything else the app asks for.
+    // These survive a recreated screen, so the question isn't asked twice.
+    var hasPromptedDialer by rememberSaveable { mutableStateOf(false) }
+    var dialerPromptDone by rememberSaveable { mutableStateOf(false) }
+
     val defaultDialerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
         viewModel.checkDefaultAppStatus()
+        // The role brings permissions with it, so read again what was out of reach until now
+        if (TelecomHelper.isDefaultDialer(context)) viewModel.loadAllData(forceRefresh = true)
+        dialerPromptDone = true
     }
 
     val defaultSmsLauncher = rememberLauncherForActivityResult(
@@ -369,16 +377,19 @@ fun XenoApp(
         viewModel.checkDefaultAppStatus()
     }
 
-    var hasPromptedDialer by remember { mutableStateOf(false) }
-    LaunchedEffect(uiState.isDefaultDialer) {
-        if (!uiState.isDefaultDialer && !hasPromptedDialer) {
-            delay(2500L) // Fast launch speed: let the app open and render instantly before requesting role
-            hasPromptedDialer = true
-            val dialerIntent = TelecomHelper.createRequestDefaultDialerIntent(context)
-            if (dialerIntent != null) {
-                try {
-                    defaultDialerLauncher.launch(dialerIntent)
-                } catch (_: Exception) {}
+    LaunchedEffect(Unit) {
+        if (hasPromptedDialer) return@LaunchedEffect
+        hasPromptedDialer = true
+        // Ask the system itself: the screen state has not been filled in yet
+        val dialerIntent = if (TelecomHelper.isDefaultDialer(context)) null
+        else TelecomHelper.createRequestDefaultDialerIntent(context)
+        if (dialerIntent == null) {
+            dialerPromptDone = true
+        } else {
+            try {
+                defaultDialerLauncher.launch(dialerIntent)
+            } catch (_: Exception) {
+                dialerPromptDone = true
             }
         }
     }
@@ -396,8 +407,11 @@ fun XenoApp(
         // Defer secondary data loading
         delay(1000)
         viewModel.boostAppPerformanceAndFastLoadHelper()
-        
-        if (!hasPromptedPerms) {
+    }
+
+    // Permissions wait until the default phone app question has been answered
+    LaunchedEffect(dialerPromptDone) {
+        if (dialerPromptDone && !hasPromptedPerms) {
             hasPromptedPerms = true
             val perms = mutableListOf(
             android.Manifest.permission.CALL_PHONE,

@@ -16,16 +16,12 @@ import java.lang.reflect.Proxy
  * System services refuse a call that names the clone's package, because this process belongs to
  * the Phone app. A refused call is repeated under the Phone app's name. Calls Android accepts are
  * passed through untouched. Widgets cannot exist for a clone, so those calls get an empty answer.
- * WhatsApp asks about the phone, SIM and calls, so its clones have those services covered too.
  */
 object VineBinder {
     private val services = arrayOf(
         "appwidget", "notification", "shortcut", "alarm", "audio", "location", "clipboard", "usagestats", "appops",
-        "connectivity", "wifi", "power", "content", "account", "autofill",
+        "connectivity", "wifi", "power", "content", "account", "autofill", "locale",
     )
-    // Only for the apps listed here, so that other clones behave exactly as before
-    private val phoneDetailApps = setOf("com.whatsapp", "com.whatsapp.w4b")
-    private val phoneServices = arrayOf("phone", "isub", "iphonesubinfo", "telecom", "telephony.registry")
     private var installed = false
 
     /** Clone process only, before the clone's code has asked for any of these services. */
@@ -33,8 +29,7 @@ object VineBinder {
     fun install(guestPkg: String, hostPkg: String) {
         if (installed || VineHost.slot < 0) return
         installed = true
-        val phoneDetails = guestPkg in phoneDetailApps
-        for (name in if (phoneDetails) services + phoneServices else services) {
+        for (name in services) {
             try {
                 wrap(name, guestPkg, hostPkg)
             } catch (t: Throwable) {
@@ -42,14 +37,6 @@ object VineBinder {
             }
         }
         // Cached by Android on first use; make it ask again so it receives the wrapped one
-        if (phoneDetails) {
-            for (field in arrayOf("sITelephony", "sISub", "sIPhoneSubInfo")) {
-                runCatching {
-                    android.telephony.TelephonyManager::class.java.getDeclaredField(field)
-                        .apply { isAccessible = true }.set(null, null)
-                }
-            }
-        }
         runCatching {
             android.content.ContentResolver::class.java.getDeclaredField("sContentService")
                 .apply { isAccessible = true }.set(null, null)
@@ -100,6 +87,8 @@ object VineBinder {
                         return@InvocationHandler empty(m.returnType)
                     }
                     if (!named) throw e
+                    // Repeated under the Phone app's name, this would change the Phone app's own language
+                    if (name == "locale" && m.name.startsWith("set")) return@InvocationHandler empty(m.returnType)
                     val renamed: Array<Any?> = args.map {
                         when {
                             it == guest -> host

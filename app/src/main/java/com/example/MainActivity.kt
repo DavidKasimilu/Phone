@@ -106,6 +106,8 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Storage
 import com.example.ui.screens.ActiveCallScreen
 import com.example.ui.screens.AppAlertsDrawerOverlay
 import com.example.ui.screens.BrowserHubScreen
@@ -713,6 +715,8 @@ fun XenoApp(
         var showAppDrawer by rememberSaveable { mutableStateOf(false) }
         var showVine by rememberSaveable { mutableStateOf(false) }
         var vineAddApps by rememberSaveable { mutableStateOf(false) }
+        var showVineStorage by rememberSaveable { mutableStateOf(false) }
+        var showLauncher by rememberSaveable { mutableStateOf(false) }
         val fabVisible = false && // the floating launcher is gone everywhere: the bottom bar and Apps replace it
             
             !showAppDrawer &&
@@ -876,11 +880,23 @@ fun XenoApp(
                 }
             )
         }
+        val storageTile = DrawerEntry(
+            key = "vine_storage",
+            label = "Storage",
+            icon = { size -> GlyphAppIcon(Icons.Filled.Storage, Color(0xFF2E9E4F), Color(0xFF1B6B34), size, "Storage") },
+            onClick = { behindVineLock { showVineStorage = true } }
+        )
+        val launcherTile = DrawerEntry(
+            key = "launcher",
+            label = "Launcher",
+            icon = { size -> GlyphAppIcon(Icons.Filled.Apps, Color(0xFF5C6BC0), Color(0xFF3949AB), size, "Launcher") },
+            onClick = { showLauncher = true }
+        )
         drawerSections.drop(1).map {
-            if (it.title == "Vine") DrawerSection(it.title, vineTiles + it.entries) else it
+            if (it.title == "Vine") DrawerSection(it.title, vineTiles + storageTile + it.entries) else it
         } + DrawerSection(
             title = "System",
-            entries = drawerSections.first().entries.filter { it.key == "settings" }
+            entries = drawerSections.first().entries.filter { it.key == "settings" } + launcherTile
         )
     }
 
@@ -1304,6 +1320,18 @@ fun XenoApp(
                 startInPicker = vineAddApps,
                 modifier = Modifier.fillMaxSize().zIndex(26f)
             )
+        }
+
+        if (showVineStorage) {
+            com.example.vine.ui.VineStorageScreen(
+                vm = vineVm,
+                onClose = { showVineStorage = false },
+                modifier = Modifier.fillMaxSize().zIndex(26f)
+            )
+        }
+
+        if (showLauncher) {
+            com.example.ui.components.LauncherSheet(onDismiss = { showLauncher = false })
         }
 
         // The menu of a Vine clone tapped in the Apps tab

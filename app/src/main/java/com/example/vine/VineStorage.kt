@@ -27,9 +27,9 @@ object VineStorage {
             id != null && id !in known
         }
         // Web data is kept per clone process, not per clone, so it is only a leftover once no clone exists
-        val web = if (known.isNotEmpty()) emptyList() else {
-            (ctx.dataDir.listFiles().orEmpty() + ctx.cacheDir.listFiles().orEmpty())
-                .filter { it.name.contains("webview", ignoreCase = true) && it.name.contains("_vine") }
+        val web: List<File> = if (known.isNotEmpty()) emptyList() else {
+            (ctx.dataDir.listFiles().orEmpty().asList() + ctx.cacheDir.listFiles().orEmpty().asList())
+                .filter { file -> file.name.contains("webview", ignoreCase = true) && file.name.contains("_vine") }
         }
         val leftovers = dirs.filter { it.name !in known } + prefs + web
         return Report(

@@ -60,7 +60,13 @@ class VineViewModel(app: Application) : AndroidViewModel(app) {
                     _busy.value = app.pkg to it
                 }
                 val next = _clones.value + created
-                withContext(Dispatchers.IO) { store.save(next) }
+                withContext(Dispatchers.IO) {
+                    store.save(next)
+                    // WhatsApp crashes on its first screen without Extra compatibility
+                    if (created.pkg == "com.whatsapp" || created.pkg == "com.whatsapp.w4b") {
+                        VineSettings.save(store, created.id, VineSettings.load(store, created.id).copy(engine2 = true))
+                    }
+                }
                 _clones.value = next
                 onDone()
             } catch (e: CancellationException) {

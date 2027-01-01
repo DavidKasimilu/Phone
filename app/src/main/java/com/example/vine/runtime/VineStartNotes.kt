@@ -37,6 +37,11 @@ object VineStartNotes {
             }
             lines.take(40).joinToString("\n")
         }
+        section(out, "resource classes") {
+            val application = app.application ?: return@section "no application"
+            "application=" + application.resources.javaClass.name +
+                " base=" + (application as android.content.ContextWrapper).baseContext.resources.javaClass.name
+        }
         section(out, "main thread hook") {
             val at = Class.forName("android.app.ActivityThread")
             val thread = at.getDeclaredMethod("currentActivityThread").apply { isAccessible = true }.invoke(null)

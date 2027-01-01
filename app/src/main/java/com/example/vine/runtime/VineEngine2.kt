@@ -229,7 +229,7 @@ object VineEngine2 {
         runCatching { VineScreenTrace.install(vine.clone.id, app) }
         try {
             val field = ContextWrapper::class.java.getDeclaredField("mBase").apply { isAccessible = true }
-            field.set(app, VineContext(real, g, real.resources))
+            field.set(app, VineContext(real, g, real.resources, g.pkg.startsWith("com.instagram.")))
         } catch (t: Throwable) {
             Log.w(TAG, "application context not wrapped", t)
         }

@@ -44,6 +44,8 @@ class VineContext(
     base: Context,
     private val g: VineGuest,
     private val res: Resources = g.resources,
+    // True where Android's own inflater must be used, see getSystemService
+    private val androidInflater: Boolean = false,
 ) : ContextWrapper(base) {
 
     val cloneId: String get() = g.cloneId
@@ -108,7 +110,9 @@ class VineContext(
     }
 
     override fun getSystemService(name: String): Any? {
-        if (name == Context.LAYOUT_INFLATER_SERVICE) return inflater
+        // Android's inflater reads resources through the Application or screen itself. Instagram
+        // needs that: it stores layouts in a form only its own Resources class can open.
+        if (name == Context.LAYOUT_INFLATER_SERVICE && !androidInflater) return inflater
         val service = super.getSystemService(name)
         if (name == Context.JOB_SCHEDULER_SERVICE && service != null) {
             VineSystemHooks.guardJobScheduler(service, g.pkg)

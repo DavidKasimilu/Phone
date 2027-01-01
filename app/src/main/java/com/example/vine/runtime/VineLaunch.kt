@@ -270,7 +270,8 @@ object VineLaunch {
             val g = app.guest
             val real = activity.baseContext
             VineEngine2.useHostCallerName(app, real)
-            setField(ContextWrapper::class.java, activity, "mBase", VineContext(real, g, real.resources))
+            val context = VineContext(real, g, real.resources, g.pkg.startsWith("com.instagram."))
+            setField(ContextWrapper::class.java, activity, "mBase", context)
             val ai = app.activityInfo(activity.javaClass.name)
             if (ai != null && ai.screenOrientation != -1) {
                 runCatching { activity.requestedOrientation = ai.screenOrientation }

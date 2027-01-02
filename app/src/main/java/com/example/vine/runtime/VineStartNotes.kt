@@ -15,7 +15,11 @@ import java.lang.reflect.Modifier
  * Application object holds, and the warnings it logged while starting.
  */
 object VineStartNotes {
-    fun write(store: VineStore, app: VineApp) {
+    /**
+     * [later] reads the system log on its own thread, so a launch does not wait for it. A failed
+     * start passes false: that process is about to die, and the log has to be on disk first.
+     */
+    fun write(store: VineStore, app: VineApp, later: Boolean = false) {
         val out = StringBuilder()
         section(out, "process") {
             val cmdline = File("/proc/self/cmdline").readText().trim('\u0000', ' ')
@@ -49,6 +53,20 @@ object VineStartNotes {
             val field = Handler::class.java.getDeclaredField("mCallback").apply { isAccessible = true }
             field.get(handler)?.javaClass?.name ?: "none"
         }
+        if (!later) {
+            warnings(out)
+            VineReports.write(store, app.clone.id, "start.txt", out.toString())
+            return
+        }
+        // What is known already is saved at once, in case the clone dies in the next moment
+        VineReports.write(store, app.clone.id, "start.txt", out.toString())
+        Thread({
+            warnings(out)
+            VineReports.write(store, app.clone.id, "start.txt", out.toString())
+        }, "VineStartNotes").start()
+    }
+
+    private fun warnings(out: StringBuilder) {
         section(out, "warnings while starting") {
             val p = ProcessBuilder("logcat", "-d", "-v", "brief", "--pid=" + Process.myPid(), "*:W")
                 .redirectErrorStream(true).start()
@@ -58,7 +76,6 @@ object VineStartNotes {
                 .takeLast(50)
                 .joinToString("\n") { it.take(220) }
         }
-        VineReports.write(store, app.clone.id, "start.txt", out.toString())
     }
 
     private fun section(out: StringBuilder, title: String, body: () -> String) {

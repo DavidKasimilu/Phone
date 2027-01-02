@@ -114,17 +114,30 @@ fun KeypadScreen(
         } catch (_: Exception) {}
     }
 
+    // Each contact's numbers reduced to digits once per contact list, not on every key press
+    val searchable = remember(contacts) {
+        lazy {
+            contacts.map { contact ->
+                contact to (listOf(contact.primaryNumber) + contact.allNumbers)
+                    .map { number -> number.filter { it.isDigit() } }
+            }
+        }
+    }
+
     // Filter contacts for the "Suggested" section
     val suggestedContacts = remember(digits, contacts) {
         if (digits.isBlank()) {
             contacts.take(2)
         } else {
             val clean = digits.filter { it.isDigit() }
-            contacts.filter { contact ->
-                contact.primaryNumber.filter { it.isDigit() }.contains(clean) ||
-                        contact.displayName.contains(digits, ignoreCase = true) ||
-                        contact.allNumbers.any { it.filter { c -> c.isDigit() }.contains(clean) }
-            }.take(2)
+            searchable.value.asSequence()
+                .filter { (contact, numbers) ->
+                    contact.displayName.contains(digits, ignoreCase = true) ||
+                        numbers.any { it.contains(clean) }
+                }
+                .map { it.first }
+                .take(2)
+                .toList()
         }
     }
 

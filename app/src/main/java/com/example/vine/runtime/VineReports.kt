@@ -11,13 +11,21 @@ object VineReports {
         runCatching { file(store, id, name).writeText(text.take(16000)) }
     }
 
+    /**
+     * Adds to the end of the file without reading it. Only a file that has grown past [TRIM_AT]
+     * is read and cut back to its latest [KEEP] characters.
+     */
+    @Synchronized
     fun append(store: VineStore, id: String, name: String, text: String) {
         runCatching {
             val f = file(store, id, name)
-            val old = if (f.exists()) f.readText().takeLast(30000) else ""
-            f.writeText(old + text + "\n")
+            if (f.length() > TRIM_AT) f.writeText(f.readText().takeLast(KEEP))
+            f.appendText(text + "\n")
         }
     }
+
+    private const val KEEP = 30000
+    private const val TRIM_AT = 40000L
 
     /** Last crash in any clone process, even one that happened before a clone was identified. */
     fun writeGlobal(store: VineStore, text: String) {

@@ -29,11 +29,11 @@ class ContactsRepository(private val context: Context) {
     private val phoneToNameCache = ConcurrentHashMap<String, String>()
     private val unresolvedPhonesCache = ConcurrentHashMap<String, Long>()
 
-    init {
-        try {
-            getCachedContactsSnapshot()
-        } catch (_: Exception) {}
-    }
+    // The saved snapshot is read on first use, not while the object is built: that happens on the
+    // main thread before the first screen.
+    @Volatile
+    private var snapshotRead = false
+    private val snapshotLock = Any()
 
     companion object {
         private val globalPhoneToNameCache = ConcurrentHashMap<String, String>()
@@ -85,9 +85,23 @@ class ContactsRepository(private val context: Context) {
      * so Contacts and Call History names render immediately on Frame 1 with 0ms delay.
      */
     fun getCachedContactsSnapshot(): List<ContactItem> {
-        if (cachedContacts.isNotEmpty()) return cachedContacts
-        return try {
-            val raw = fastCachePrefs.getString("contacts_snapshot", null) ?: return emptyList()
+        readSnapshotOnce()
+        return cachedContacts
+    }
+
+    /** Anyone arriving while it is being read waits, so no lookup sees a half-filled index. */
+    private fun readSnapshotOnce() {
+        if (snapshotRead) return
+        synchronized(snapshotLock) {
+            if (snapshotRead) return
+            readSnapshot()
+            snapshotRead = true
+        }
+    }
+
+    private fun readSnapshot() {
+        try {
+            val raw = fastCachePrefs.getString("contacts_snapshot", null) ?: return
             val arr = JSONArray(raw)
             val list = ArrayList<ContactItem>(arr.length())
             for (i in 0 until arr.length()) {
@@ -113,10 +127,7 @@ class ContactsRepository(private val context: Context) {
                 }
             }
             cachedContacts = list
-            list
-        } catch (_: Exception) {
-            emptyList()
-        }
+        } catch (_: Exception) {}
     }
 
     fun saveContactsSnapshot(contacts: List<ContactItem>) {
@@ -177,6 +188,7 @@ class ContactsRepository(private val context: Context) {
      */
     fun resolveContactNameFast(phoneNumber: String): String? {
         if (phoneNumber.isBlank()) return null
+        readSnapshotOnce()
         resolveFromCache(phoneNumber)?.let { return it }
         val trimmed = phoneNumber.trim()
         phoneToNameCache[trimmed]?.takeIf { !PriorityContactManager.isSyntheticPriorityName(it) }?.let { return it }
@@ -201,6 +213,8 @@ class ContactsRepository(private val context: Context) {
     }
 
     suspend fun getContacts(forceRefresh: Boolean = false): List<ContactItem> = withContext(Dispatchers.IO) {
+        // Before the live query, so that older saved names can never overwrite newer ones
+        readSnapshotOnce()
         val now = System.currentTimeMillis()
         if (!forceRefresh && cachedContacts.isNotEmpty() && (now - lastContactsLoadTimeMs) < 15_000L) {
             return@withContext cachedContacts

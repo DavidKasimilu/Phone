@@ -175,7 +175,7 @@ object VineEngine2 {
             ).apply { isAccessible = true }.invoke(loadedApk, false, instrumentation)
             vine.application?.let { VineLaunch.makeInitialApplication(vine) }
             VineHost.logStep(store, vine.clone, ProbeStep(ProbeId.APP, true, "engine 2 onCreate ok"))
-            runCatching { VineStartNotes.write(store, vine) }
+            runCatching { VineStartNotes.write(store, vine, later = true) }
         } catch (t: Throwable) {
             val cause = if (t is InvocationTargetException && t.cause != null) t.cause!! else t
             VineHost.logStep(store, vine.clone, ProbeStep(ProbeId.APP, false, cause.brief()))

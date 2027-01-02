@@ -648,7 +648,7 @@ fun XenoApp(
         CallsScreen(
             listState = callListState,
             callLogs = uiState.callLogs,
-            favorites = uiState.contacts.filter { it.isFavorite },
+            favorites = remember(uiState.contacts) { uiState.contacts.filter { it.isFavorite } },
             filter = uiState.callFilter,
             onFilterChange = { viewModel.setCallFilter(it) },
             onDeleteCall = { viewModel.deleteCallLog(it) },
@@ -1256,7 +1256,7 @@ fun XenoApp(
                                 else -> {
                                     CallsScreen(
                                         callLogs = uiState.callLogs,
-            favorites = uiState.contacts.filter { it.isFavorite },
+            favorites = remember(uiState.contacts) { uiState.contacts.filter { it.isFavorite } },
                                         filter = uiState.callFilter,
                                         onFilterChange = { viewModel.setCallFilter(it) },
                                         onDeleteCall = { viewModel.deleteCallLog(it) },

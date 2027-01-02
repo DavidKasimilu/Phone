@@ -124,7 +124,9 @@ class SmsRepository(
     private val fastSmsPrefs = context.getSharedPreferences("xeno_fast_sms_cache", Context.MODE_PRIVATE)
 
     // Memory cache for user interactions & instant 0ms thread/chat opening
-    private val inMemoryMessages = mutableListOf<SmsMessage>()
+    // Read from storage on first use (off the main thread at startup), and always before any
+    // change to the list, so nothing saved earlier can be overwritten
+    private val inMemoryMessages: MutableList<SmsMessage> by lazy { loadPersistedLocalMessages().toMutableList() }
     private val deliveryStatusMap = ConcurrentHashMap<Long, SmsDeliveryStatus>()
     private val deliveryStatusListeners = ConcurrentHashMap<Long, (SmsDeliveryStatus) -> Unit>()
     private val threadMessagesCache = ConcurrentHashMap<Long, List<SmsMessage>>()
@@ -136,11 +138,6 @@ class SmsRepository(
         activeInstance = this
         if (!fastSmsPrefs.contains("last_seen_sms_baseline_ts")) {
             fastSmsPrefs.edit().putLong("last_seen_sms_baseline_ts", System.currentTimeMillis()).apply()
-        }
-        val persisted = loadPersistedLocalMessages()
-        synchronized(inMemoryMessages) {
-            inMemoryMessages.clear()
-            inMemoryMessages.addAll(persisted)
         }
         registerDeliveryReceivers()
     }

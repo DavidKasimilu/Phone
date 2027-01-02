@@ -152,8 +152,11 @@ fun CallsScreen(
         showPhoneDrawer = false
     }
 
+    // Asking the system about the SIMs can be slow, so the screen does not wait for it
     LaunchedEffect(Unit) {
-        availableSims = TelecomHelper.getAvailableSimCards(context)
+        availableSims = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            TelecomHelper.getAvailableSimCards(context)
+        }
     }
 
     val simCarrierMap = remember(availableSims) {

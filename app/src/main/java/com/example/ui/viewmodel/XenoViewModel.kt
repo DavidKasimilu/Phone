@@ -226,7 +226,8 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
 
     private val contactsRepo = ContactsRepository(application)
     private val callLogRepo = CallLogRepository(application)
-    private val smsRepo = SmsRepository(application, contactsRepo)
+    // Built on first use, off the main thread: it reads the saved texts' file while it is built
+    private val smsRepo by lazy { SmsRepository(application, contactsRepo) }
     private val browserRepo by lazy { BrowserRepository(application) }
     private val galleryRepo by lazy { GalleryRepository(application) }
     private val spaceRepo by lazy { SpaceRepository(application) }
@@ -247,7 +248,14 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     private var lastGalleryLoadMs: Long = 0L
 
-    private val _uiState = MutableStateFlow(XenoUiState())
+    // The first screen is the phone: recent calls and the default phone app status are read
+    // before it is drawn (a small saved list), everything else follows in the background
+    private val _uiState = MutableStateFlow(
+        XenoUiState(
+            callLogs = callLogRepo.getCachedCallLogsSnapshot(),
+            isDefaultDialer = TelecomHelper.isDefaultDialer(application)
+        )
+    )
     val uiState: StateFlow<XenoUiState> = _uiState.asStateFlow()
 
     // Isolated fast-changing flows to avoid rebuilding the root screen on every tick
@@ -266,21 +274,17 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         // Move initial synchronous data load to background coroutine
+        // Fresh call history from the system comes first and waits for nothing else
+        syncCallHistoryFast()
         viewModelScope.launch(Dispatchers.IO) {
-            val initCalls = callLogRepo.getCachedCallLogsSnapshot()
             val initContacts = contactsRepo.getCachedContactsSnapshot()
             val initThreads = smsRepo.getCachedThreadsSnapshot()
-            if (initCalls.isNotEmpty() || initContacts.isNotEmpty() || initThreads.isNotEmpty()) {
-            _uiState.update { it.copy(
-                callLogs = initCalls,
-                contacts = initContacts,
-                smsThreads = initThreads
-            ) }
+            if (initContacts.isNotEmpty() || initThreads.isNotEmpty()) {
+                _uiState.update { it.copy(
+                    contacts = initContacts,
+                    smsThreads = initThreads
+                ) }
             }
-            // Only sync essential data for first tab
-            syncCallHistoryFast()
-            // Defer secondary data loading for AFTER first frame
-            // Using a small delay or post-frame callback
         }
 
         registerCallLogSyncHelper()
